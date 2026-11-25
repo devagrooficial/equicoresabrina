@@ -1,6 +1,7 @@
 import { useState, useRef } from 'react';
 import { createClient } from '../../lib/supabase';
 import SgqIntegration from './SgqIntegration';
+import DeleteAccountSection from '../shared/DeleteAccountSection';
 
 const C = {
   blue:   'hsl(221 83% 53%)',
@@ -272,6 +273,7 @@ export default function VetProfile({
           </form>
         </div>
       )}
+      {tab === 'seguranca' && <DeleteAccountSection role="veterinario" />}
 
       {/* Tab: Integrações */}
       {tab === 'integracoes' && <SgqIntegration />}

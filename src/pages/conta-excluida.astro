@@ -1,0 +1,23 @@
+---
+import AuthLayout from '../layouts/AuthLayout.astro';
+---
+
+<AuthLayout title="Conta excluída — EquiCore">
+  <div class="w-full max-w-sm rounded-2xl border p-8 text-center" style="background: hsl(var(--card)); border-color: hsl(var(--border));">
+    <h1 class="text-lg font-bold mb-2" style="color: hsl(var(--foreground));">Conta excluída</h1>
+    <p class="text-sm mb-3" style="color: hsl(var(--muted-foreground));">
+      Sua conta e todos os dados ligados a ela foram apagados de forma definitiva, conforme o seu
+      direito de eliminação previsto no art. 18 da LGPD (Lei nº 13.709/2018).
+    </p>
+    <p class="text-sm mb-6" style="color: hsl(var(--muted-foreground));">
+      Obrigado por ter usado o EquiCore. Se quiser voltar, é só criar uma conta nova.
+    </p>
+    <a
+      href="/"
+      class="block w-full py-2.5 rounded-xl text-sm font-semibold text-white"
+      style="background: hsl(168 83% 29%);"
+    >
+      Ir para o início
+    </a>
+  </div>
+</AuthLayout>

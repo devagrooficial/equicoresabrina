@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { createClient } from '../../lib/supabase';
 import { maskCpfCnpj, onlyDigits, isValidCPF } from '../../lib/br';
+import DeleteAccountSection from '../shared/DeleteAccountSection';
 
 const C = {
   green: 'hsl(168 83% 29%)',
@@ -509,12 +510,7 @@ function SegurancaTab() {
         </form>
       </SectionCard>
 
-      <SectionCard title="Excluir conta">
-        <p style={{ fontSize: '0.875rem', color: C.muted, marginBottom: 12 }}>Esta ação é permanente e não pode ser desfeita. Todos os seus dados serão removidos.</p>
-        <button style={{ padding: '0.5rem 1.25rem', borderRadius: '0.625rem', background: 'transparent', border: `1px solid ${C.red}`, color: C.redText, fontSize: '0.875rem', fontWeight: 600, cursor: 'pointer' }}>
-          Excluir minha conta
-        </button>
-      </SectionCard>
+      <DeleteAccountSection role="dono" />
     </div>
   );
 }
