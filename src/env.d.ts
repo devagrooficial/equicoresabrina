@@ -8,6 +8,10 @@ interface ImportMetaEnv {
   readonly STRIPE_WEBHOOK_SECRET: string;
   readonly SUPABASE_SERVICE_ROLE_KEY: string;
   readonly SGQ_CRED_KEY?: string;
+  readonly SMTP_USER?: string;
+  readonly SMTP_PASS?: string;
+  readonly SMTP_HOST?: string;
+  readonly SMTP_PORT?: string;
 }
 
 interface ImportMeta {

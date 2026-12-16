@@ -6,6 +6,7 @@ interface LinkRow {
   id: string;
   owner_id: string;
   requested_at: string;
+  since: string;
   ownerName: string;
   ownerEmail: string | null;
 }
@@ -23,6 +24,7 @@ const C = {
 
 export default function VetVinculos() {
   const [rows, setRows]       = useState<LinkRow[]>([]);
+  const [active, setActive]   = useState<LinkRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError]     = useState<string | null>(null);
   const [actingId, setActingId] = useState<string | null>(null);
@@ -34,8 +36,8 @@ export default function VetVinculos() {
     setError(null);
     const { data, error: err } = await supabase
       .from('vet_owner_links')
-      .select('id, owner_id, requested_at, owner_name, owner_email')
-      .eq('status', 'pending')
+      .select('id, owner_id, requested_at, resolved_at, status, owner_name, owner_email')
+      .in('status', ['pending', 'accepted'])
       .order('requested_at', { ascending: false });
 
     if (err) {
@@ -45,29 +47,35 @@ export default function VetVinculos() {
       return;
     }
 
-    setRows((data ?? []).map((r: any) => ({
+    const toRow = (r: any): LinkRow => ({
       id: r.id,
       owner_id: r.owner_id,
       requested_at: r.requested_at,
+      since: r.resolved_at ?? r.requested_at,
       ownerName: r.owner_name ?? 'Proprietário',
       ownerEmail: r.owner_email ?? null,
-    })));
+    });
+    setRows((data ?? []).filter((r: any) => r.status === 'pending').map(toRow));
+    setActive((data ?? []).filter((r: any) => r.status === 'accepted').map(toRow));
     setLoading(false);
   }
 
   useEffect(() => { load(); }, []);
 
   async function respond(id: string, status: 'accepted' | 'rejected') {
+    const now = new Date().toISOString();
     setActingId(id);
     const { error: err } = await supabase
       .from('vet_owner_links')
-      .update({ status, resolved_at: new Date().toISOString() })
+      .update({ status, resolved_at: now })
       .eq('id', id);
     setActingId(null);
     if (err) {
       alert('Não foi possível registrar sua resposta. Tente novamente.');
       return;
     }
+    const row = rows.find(r => r.id === id);
+    if (status === 'accepted' && row) setActive(prev => [{ ...row, since: now }, ...prev]);
     setRows(prev => prev.filter(r => r.id !== id));
   }
 
@@ -80,7 +88,7 @@ export default function VetVinculos() {
       <div>
         <h1 style={{ fontSize: '1.25rem', fontWeight: 800, letterSpacing: '-0.02em', color: C.fg }}>Vínculos com Proprietários</h1>
         <p style={{ fontSize: '0.875rem', color: C.muted, marginTop: 2 }}>
-          Donos que solicitaram você como veterinário de confiança
+          Proprietários que você atende e novos pedidos de vínculo
         </p>
       </div>
 
@@ -123,6 +131,26 @@ export default function VetVinculos() {
             </div>
           ))}
         </div>
+      )}
+
+      {!loading && active.length > 0 && (
+        <section aria-labelledby="vinculos-ativos">
+          <h2 id="vinculos-ativos" style={{ fontSize: '1rem', fontWeight: 700, color: C.fg, marginBottom: 10 }}>Proprietários que você atende</h2>
+          <div className="rounded-2xl border overflow-hidden" style={{ borderColor: C.border, background: C.card }}>
+            {active.map((r, i) => (
+              <div key={r.id} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '1rem 1.25rem', borderBottom: i < active.length - 1 ? `1px solid ${C.border}` : 'none', flexWrap: 'wrap' }}>
+                <div style={{ width: 38, height: 38, borderRadius: '50%', background: VET_BLUE_LIGHT, color: VET_BLUE, display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 800, fontSize: '0.875rem', flexShrink: 0 }}>
+                  {r.ownerName.slice(0, 1).toUpperCase()}
+                </div>
+                <div style={{ flex: 1, minWidth: 160 }}>
+                  <p style={{ fontSize: '0.9375rem', fontWeight: 700, color: C.fg }}>{r.ownerName}</p>
+                  <p style={{ fontSize: '0.75rem', color: C.muted }}>{r.ownerEmail ?? '—'} · desde {formatDate(r.since)}</p>
+                </div>
+                <span style={{ padding: '3px 10px', borderRadius: 999, background: C.greenLight, color: C.green, fontSize: '0.75rem', fontWeight: 600 }}>Vínculo ativo</span>
+              </div>
+            ))}
+          </div>
+        </section>
       )}
     </main>
   );

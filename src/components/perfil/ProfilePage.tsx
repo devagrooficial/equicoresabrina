@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { createClient } from '../../lib/supabase';
 import { maskCpfCnpj, onlyDigits, isValidCPF } from '../../lib/br';
 import DeleteAccountSection from '../shared/DeleteAccountSection';
+import MeuVeterinarioTab from './MeuVeterinarioTab';
 
 const C = {
   green: 'hsl(168 83% 29%)',
@@ -31,10 +32,11 @@ const labelStyle: React.CSSProperties = {
   display: 'block', fontSize: '0.8125rem', fontWeight: 500, color: C.fg, marginBottom: '0.375rem',
 };
 
-type Tab = 'perfil' | 'plano' | 'notificacoes' | 'seguranca';
+type Tab = 'perfil' | 'veterinario' | 'plano' | 'notificacoes' | 'seguranca';
 
 const TABS: { id: Tab; label: string }[] = [
   { id: 'perfil', label: 'Meu Perfil' },
+  { id: 'veterinario', label: 'Meu Veterinário' },
   { id: 'plano', label: 'Plano e Faturamento' },
   { id: 'notificacoes', label: 'Notificações' },
   { id: 'seguranca', label: 'Segurança' },
@@ -563,6 +565,7 @@ export default function ProfilePage() {
       </div>
 
       {tab === 'perfil'       && <ProfileTab userId={userId} email={email} />}
+      {tab === 'veterinario'  && <MeuVeterinarioTab />}
       {tab === 'plano'        && <PlanoTab userId={userId} />}
       {tab === 'notificacoes' && <NotificacoesTab userId={userId} />}
       {tab === 'seguranca'    && <SegurancaTab />}

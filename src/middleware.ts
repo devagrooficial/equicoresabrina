@@ -1,5 +1,6 @@
 import { defineMiddleware } from 'astro:middleware';
 import { createServerSupabaseClient } from './lib/supabase';
+import { safeNext } from './lib/safeNext';
 
 const PROTECTED  = ['/dashboard', '/admin', '/vet'];
 const AUTH_PAGES = ['/login', '/cadastro'];
@@ -26,7 +27,9 @@ export const onRequest = defineMiddleware(async (context, next) => {
   const { data: { session } } = await supabase.auth.getSession();
 
   if (isProtected && !session) {
-    return redirect('/login');
+    // Guarda o destino (ex.: link de e-mail) para abrir logo após o login.
+    const next = safeNext(pathname);
+    return redirect(next && next !== '/dashboard' ? `/login?next=${encodeURIComponent(next)}` : '/login');
   }
 
   if (session && (isProtected || isAuthPage)) {

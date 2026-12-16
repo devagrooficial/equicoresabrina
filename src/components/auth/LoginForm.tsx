@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { z } from 'zod';
 import { createClient } from '../../lib/supabase';
+import { safeNext } from '../../lib/safeNext';
 
 const C = {
   green: 'hsl(168 83% 29%)',
@@ -140,7 +141,11 @@ export default function LoginForm() {
         }
       }
 
-      if (isAdmin) {
+      // Se o destino não for da área do usuário, o middleware o leva à área certa.
+      const next = safeNext(new URLSearchParams(window.location.search).get('next'));
+      if (next) {
+        window.location.href = next;
+      } else if (isAdmin) {
         window.location.href = '/admin';
       } else if (userRole === 'veterinario') {
         window.location.href = '/vet';
