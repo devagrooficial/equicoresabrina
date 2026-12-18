@@ -123,7 +123,6 @@ export default function LoginForm() {
           full_name: meta.full_name  ?? null,
           phone:     meta.phone      ?? null,
           farm_name: meta.farm_name  ?? null,
-          plan:      meta.plan       ?? 'free',
         };
 
         // Tenta com novas colunas; se falhar usa fallback

@@ -49,13 +49,6 @@ const AUTH_ERRORS: Record<string, string> = {
   database_error:        'Erro de banco de dados — a migration do Supabase precisa ser executada. Veja o arquivo supabase/add_role_email_admin.sql.',
 };
 
-const PLANS = [
-  { id: 'free',    label: 'Gratuito', desc: '2 equinos · 500 MB',     price: 'R$ 0'       },
-  { id: 'starter', label: 'Starter',  desc: '5 equinos · 2 GB',       price: 'R$ 39/mês'  },
-  { id: 'pro',     label: 'Pro',      desc: '15 equinos · 10 GB',     price: 'R$ 89/mês'  },
-  { id: 'haras',   label: 'Haras',    desc: 'Ilimitado · 30 GB',      price: 'R$ 189/mês' },
-];
-
 const VET_SPECIALTIES = [
   'Clínica Geral Equina',
   'Cirurgia Equina',
@@ -106,10 +99,12 @@ type Step = 1 | 2 | 3 | 'vetlink' | 'success';
 
 interface VetResult { id: string; full_name: string; crmv: string | null; specialty: string | null; }
 
-// Tenta upsert com novas colunas; se falhar (migration não rodou), usa fallback
+// Tenta upsert com novas colunas; se falhar (migration não rodou), usa fallback.
+// O plano nunca vai daqui: todo perfil nasce no gratuito e só a assinatura
+// paga (webhook) ou um admin mudam o plano (ver supabase/protect_profile_plan.sql).
 async function upsertProfile(supabase: ReturnType<typeof import('../../lib/supabase').createClient>, data: {
   id: string; full_name: string | null; phone: string | null;
-  farm_name: string | null; plan: string; email: string;
+  farm_name: string | null; email: string;
   role: string; admin: boolean; crmv: string | null; specialty: string | null;
 }) {
   const { error } = await supabase.from('profiles').upsert({
@@ -117,7 +112,6 @@ async function upsertProfile(supabase: ReturnType<typeof import('../../lib/supab
     full_name: data.full_name,
     phone:     data.phone,
     farm_name: data.farm_name,
-    plan:      data.plan,
     email:     data.email,
     role:      data.role,
     admin:     data.admin,
@@ -132,7 +126,6 @@ async function upsertProfile(supabase: ReturnType<typeof import('../../lib/supab
       full_name: data.full_name,
       phone:     data.phone,
       farm_name: data.farm_name,
-      plan:      data.plan,
     });
   }
 }
@@ -157,7 +150,6 @@ export default function RegisterForm() {
   const [password, setPassword]     = useState('');
   const [confirmPwd, setConfirmPwd] = useState('');
   const [showPwd, setShowPwd]       = useState(false);
-  const [plan, setPlan]             = useState('free');
   const [terms, setTerms]           = useState(false);
   const [loading, setLoading]       = useState(false);
   const [error, setError]           = useState<string | null>(null);
@@ -222,7 +214,6 @@ export default function RegisterForm() {
       full_name: fullName,
       phone:     phone || null,
       farm_name: role === 'dono' ? (farmName || null) : null,
-      plan:      role === 'dono' ? plan : 'free',
       // Inclui role no metadata para recuperar depois (email confirmation)
       role:      role!,
       crmv:      role === 'veterinario' ? (crmv || null) : null,
@@ -254,7 +245,6 @@ export default function RegisterForm() {
         full_name: fullName || null,
         phone:     phone || null,
         farm_name: role === 'dono' ? (farmName || null) : null,
-        plan:      role === 'dono' ? plan : 'free',
         email,
         role:      role!,
         admin:     false,
@@ -619,13 +609,13 @@ export default function RegisterForm() {
           </>
         )}
 
-        {/* ── Step 3: Plano (dono) ou Finalizar (vet) ── */}
+        {/* ── Step 3: Finalizar ── */}
         {step === 3 && (
           <>
             {role === 'dono' ? (
               <>
-                <h1 style={{ fontSize: '1.4rem', fontWeight: 800, color: C.fg, letterSpacing: '-0.02em', marginBottom: '0.25rem' }}>Escolha seu plano</h1>
-                <p style={{ fontSize: '0.875rem', color: C.muted, marginBottom: '1.25rem' }}>Você pode mudar depois — comece grátis</p>
+                <h1 style={{ fontSize: '1.4rem', fontWeight: 800, color: C.fg, letterSpacing: '-0.02em', marginBottom: '0.25rem' }}>Quase pronto!</h1>
+                <p style={{ fontSize: '0.875rem', color: C.muted, marginBottom: '1.25rem' }}>Aceite os termos para criar sua conta</p>
               </>
             ) : (
               <>
@@ -636,17 +626,10 @@ export default function RegisterForm() {
 
             <form onSubmit={handleSubmit}>
               {role === 'dono' && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.625rem', marginBottom: '1.25rem' }}>
-                  {PLANS.map((p) => (
-                    <label key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '0.875rem 1rem', borderRadius: '0.75rem', border: `1.5px solid ${plan === p.id ? C.green : C.border}`, background: plan === p.id ? 'hsl(168 83% 29% / 0.06)' : C.bg, cursor: 'pointer', transition: 'all 0.15s' }}>
-                      <input type="radio" name="plan" value={p.id} checked={plan === p.id} onChange={() => setPlan(p.id)} style={{ accentColor: C.green, width: 16, height: 16, flexShrink: 0 }} />
-                      <div style={{ flex: 1 }}>
-                        <p style={{ fontSize: '0.875rem', fontWeight: 700, color: C.fg }}>{p.label}</p>
-                        <p style={{ fontSize: '0.75rem', color: C.muted }}>{p.desc}</p>
-                      </div>
-                      <span style={{ fontSize: '0.8125rem', fontWeight: 600, color: plan === p.id ? C.green : C.muted }}>{p.price}</span>
-                    </label>
-                  ))}
+                <div style={{ marginBottom: '1.25rem', padding: '1rem', borderRadius: '0.75rem', background: 'hsl(168 83% 29% / 0.06)', border: '1px solid hsl(168 83% 29% / 0.2)' }}>
+                  <p style={{ fontSize: '0.8125rem', color: C.green, fontWeight: 500, lineHeight: 1.6 }}>
+                    Sua conta começa no plano gratuito, com até 2 equinos. Para cadastrar mais, assine quando quiser pela página Assinatura, dentro do painel.
+                  </p>
                 </div>
               )}
 
