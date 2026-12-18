@@ -1,37 +1,24 @@
 ---
 // Tela do laudo (17/12/2026): ao "Abrir laudo", em vez do PDF solto, abre o
-// documento com a logo, os dados do animal, do proprietário e da propriedade
-// no topo (obrigatório), o exame, a resenha atual do animal, o laudo do
-// laboratório e as assinaturas.
+// documento com a logo, o quadro de dados no formato da requisição do portal
+// SGQ (proprietário, veterinário, animal, propriedade, exame) no topo, a
+// resenha atual do animal, o laudo do laboratório e as assinaturas.
 import type { FichaExam, FichaTecnica } from '../../lib/fichaTecnica';
 import { EXAM_LABEL } from '../../lib/sgq/labels';
-import { examValidity, formatBrDate } from '../../lib/examStatus';
 import { maskCpfCnpj } from '../../lib/br';
 import DocHead from './DocHead.astro';
-import DocAnimalBlock from './DocAnimalBlock.astro';
+import DocRequisicaoBlock from './DocRequisicaoBlock.astro';
 import DocSignature from './DocSignature.astro';
 
 interface Props { ficha: FichaTecnica; exam: FichaExam }
 const { ficha, exam } = Astro.props;
 const { equine, resenhaUrl, resenhaIsImage, vet } = ficha;
-const v = examValidity(exam.collection_date);
 const laudoSrc = `/api/sgq/laudo?id=${exam.id}`;
 ---
 
 <DocHead eyebrow="Laudo de exame" title={EXAM_LABEL[exam.exam_type]} subtitle={`Nº ${exam.number} · ${equine.name}`} />
 
-<DocAnimalBlock ficha={ficha} compact />
-
-<section class="doc-section">
-  <h2>Exame</h2>
-  <dl class="doc-grid" style="margin: 0;">
-    <div><dt>Exame</dt><dd>{EXAM_LABEL[exam.exam_type]}</dd></div>
-    <div><dt>Nº da requisição</dt><dd>{exam.number}</dd></div>
-    <div><dt>Colheita</dt><dd>{formatBrDate(exam.collection_date)}</dd></div>
-    <div class="span-2"><dt>Laboratório</dt><dd>{exam.laboratory || '—'}</dd></div>
-    <div><dt>Validade</dt><dd>{v ? <>{formatBrDate(v.until)} <span class={`doc-pill ${v.state}`}>{v.label}</span></> : '—'}</dd></div>
-  </dl>
-</section>
+<DocRequisicaoBlock ficha={ficha} exam={exam} />
 
 <section class="doc-section">
   <h2>Resenha do animal</h2>

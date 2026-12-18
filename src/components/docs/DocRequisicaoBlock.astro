@@ -1,0 +1,58 @@
+---
+// Quadro de dados do laudo no formato da requisição do portal SGQ (17/12/2026):
+// caixas com borda fina, rótulo pequeno em cima e o valor embaixo. Os mesmos
+// campos e a mesma ordem da capa do laudo em PDF (lib/laudoDados.ts).
+import type { FichaExam, FichaTecnica } from '../../lib/fichaTecnica';
+import { CLASSIFICACAO_LEGENDA, laudoDados } from '../../lib/laudoDados';
+
+interface Props { ficha: FichaTecnica; exam: FichaExam }
+const { ficha, exam } = Astro.props;
+const d = laudoDados(ficha, exam);
+const pct = (w: number) => `${(w * 100).toFixed(3)}%`;
+---
+
+<section class="doc-section req">
+  <div class="req-title">{d.title}</div>
+  {d.rows.map(row => (
+    <div class="req-row">
+      {row.map(c => (
+        <div class="req-cell" style={`width: ${pct(c.w)}`}>
+          <span class="req-label">{c.label}:</span>
+          <span class={c.big ? 'req-value req-big' : 'req-value'}>
+            {c.value}
+            {c.pill && <span class={`doc-pill ${c.pill.state} no-print`} style="margin-left: 6px;">{c.pill.label}</span>}
+          </span>
+        </div>
+      ))}
+    </div>
+  ))}
+  <div class="req-cell req-solo" style="width: 32%;">
+    <span class="req-label">Pelagem:</span>
+    <span class="req-value">{d.pelagem}</span>
+  </div>
+  <div class="req-cell req-solo req-desc">
+    <span class="req-label">Descrição do Animal:</span>
+    <span class="req-value">{d.descricao}</span>
+  </div>
+  <p class="req-legend">{CLASSIFICACAO_LEGENDA}</p>
+</section>
+
+<style>
+  .req { color: #111; }
+  .req-title { border: 1px solid #333; padding: 4px 8px; text-align: center; font-weight: 800; font-size: 12px; text-transform: uppercase; letter-spacing: 0.01em; }
+  .req-row { display: flex; }
+  .req-cell { box-sizing: border-box; border: 1px solid #333; margin: -1px 0 0 -1px; padding: 3px 6px 5px; min-height: 40px; display: flex; flex-direction: column; min-width: 0; }
+  .req-row .req-cell:first-child { margin-left: 0; }
+  .req-row .req-cell:last-child { flex: 1; }
+  .req-label { font-size: 9.5px; line-height: 1.2; }
+  .req-value { font-size: 12.5px; line-height: 1.3; margin-top: 3px; word-break: break-word; }
+  .req-big { font-size: 17px; font-weight: 800; }
+  .req-solo { margin: 8px 0 0; }
+  .req-desc { width: 100%; min-height: 76px; }
+  .req-legend { margin: 4px 0 0; font-size: 9.5px; color: #6b7774; }
+  @media (max-width: 640px) {
+    .req-row { flex-wrap: wrap; }
+    .req-row .req-cell { width: 50% !important; flex: none !important; }
+    .req-solo { width: 100% !important; }
+  }
+</style>

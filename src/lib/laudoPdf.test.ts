@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { PDFDocument } from 'pdf-lib';
 import { buildLaudoPdf, mimeFromPath, pdfSafe } from './laudoPdf';
+import { idadeTexto, laudoDados } from './laudoDados';
 
 const ficha: any = {
   equine: { id: 'e1', name: 'TROVÃO DA SERRA', species: 'Equino', breed: 'Quarto de Milha', coat: 'Alazã Tostada', sex: 'Macho',
@@ -48,5 +49,23 @@ describe('pdfSafe e mimeFromPath', () => {
   it('tipo pelo final do caminho', () => {
     expect(mimeFromPath('a/b/laudo.PDF')).toBe('application/pdf');
     expect(mimeFromPath('x.jpeg?token=1')).toBe('image/jpeg');
+  });
+});
+
+describe('laudoDados (quadro no formato da requisição SGQ)', () => {
+  it('idade em anos e meses, como no portal', () => {
+    const hoje = new Date(2026, 11, 17);
+    expect(idadeTexto('2024-05-10', 2, hoje)).toBe('2 ANOS 7 M');
+    expect(idadeTexto('2025-12-17', null, hoje)).toBe('1 ANO');
+    expect(idadeTexto('2026-09-01', null, hoje)).toBe('3 M');
+    expect(idadeTexto(null, 7, hoje)).toBe('7 ANOS');
+    expect(idadeTexto(null, null, hoje)).toBe('—');
+  });
+  it('campos na ordem do modelo e título do exame', () => {
+    const d = laudoDados(ficha, exam, new Date(2026, 11, 17));
+    expect(d.title).toMatch(/anemia infecciosa equina por IDGA/);
+    expect(d.rows.map(r => r[0].label)).toEqual(['Laboratório', 'Proprietário do Animal', 'Médico Veterinário Requisitante', 'Nome/Nº do Animal', 'Raça', 'Propriedade onde se encontra o animal', 'Endereço da Propriedade']);
+    for (const r of d.rows) expect(r.reduce((s, c) => s + c.w, 0)).toBeCloseTo(1, 5);
+    expect(d.pelagem).toBe('Alazã Tostada');
   });
 });

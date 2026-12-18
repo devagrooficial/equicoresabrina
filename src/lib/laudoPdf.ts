@@ -1,6 +1,7 @@
 // Laudo montado em PDF (17/12/2026): o veterinário baixa um arquivo único para
 // assinar fora do app (gov.br ou certificado digital) e depois enviar de volta.
-//   pág. 1   — capa: logo, animal, proprietário, propriedade, exame, assinaturas
+//   pág. 1   — capa: logo, quadro de dados no formato da requisição do portal
+//              SGQ (laudoDados.ts), anexos e assinaturas
 //   pág. 2   — resenha do animal (imagem; se for PDF, as páginas dele)
 //   pág. 3+  — laudo do laboratório (PDF original; se for imagem, uma página)
 // Função pura: recebe os bytes já baixados e devolve o PDF.
@@ -8,8 +9,8 @@
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage, type PDFImage } from 'pdf-lib';
 import type { FichaExam, FichaTecnica } from './fichaTecnica';
 import { EXAM_LABEL } from './sgq/labels';
-import { examValidity, formatBrDate } from './examStatus';
 import { maskCpfCnpj } from './br';
+import { CLASSIFICACAO_LEGENDA, laudoDados } from './laudoDados';
 
 export interface FileBytes { bytes: Uint8Array; mime: string }
 
@@ -114,61 +115,64 @@ export async function buildLaudoPdf(input: LaudoPdfInput): Promise<Uint8Array> {
   page.drawRectangle({ x: M, y, width: W, height: 2.5, color: GREEN });
   y -= 18;
 
-  // ── Grade de dados ──
-  const section = (title: string) => { text(title.toUpperCase(), M, y, 8, bold, GREEN); y -= 8; };
-  const grid = (cells: [string, string | null | undefined, number?][]) => {
-    // cada linha soma 3 colunas; [rótulo, valor, colunas]
-    const colW = W / 3, rowH = 30;
-    let col = 0;
-    const rows: [string, string | null | undefined, number][][] = [[]];
-    for (const [l, v, span = 1] of cells) {
-      if (col + span > 3) { rows.push([]); col = 0; }
-      rows[rows.length - 1].push([l, v, span]);
-      col += span;
-    }
-    for (const row of rows) {
-      let x = M;
-      for (const [label, value, span] of row) {
-        const w = colW * span;
-        page.drawRectangle({ x, y: y - rowH, width: w, height: rowH, borderColor: LINE, borderWidth: 0.8 });
-        text(label.toUpperCase(), x + 6, y - 10, 6.5, bold, MUTED);
-        page.drawText(fit(bold, value || '—', 9.5, w - 12), { x: x + 6, y: y - 23, size: 9.5, font: bold, color: INK });
-        x += w;
-      }
-      y -= rowH;
-    }
-    y -= 14;
-  };
+  // ── Quadro de dados no formato da requisição do portal SGQ ──
+  // caixas com borda fina, rótulo pequeno em cima e o valor embaixo
+  const dados = laudoDados(ficha, exam, input.now ?? new Date());
+  const BORDER = rgb(0.2, 0.2, 0.2);
+  const LBL = 6.2, VAL = 8.6, LH = 10.4, PAD = 3.5;
+  const box = (x: number, top: number, w: number, h: number) =>
+    page.drawRectangle({ x, y: top - h, width: w, height: h, borderColor: BORDER, borderWidth: 0.6 });
 
-  const age = equine.age_years != null ? `${equine.age_years} ${equine.age_years === 1 ? 'ano' : 'anos'}` : null;
-  section('Animal');
-  grid([
-    ['Nome', equine.name, 2], ['Espécie', equine.species],
-    ['Raça', equine.breed], ['Pelagem', equine.coat], ['Sexo', equine.sex],
-    ['Nascimento', [equine.birth_date ? formatBrDate(equine.birth_date) : null, age].filter(Boolean).join(' · ') || null],
-    ['Nº do chip', equine.chip], ['Registro/Marca', equine.registry_brand],
-  ]);
-  if (equine.signs_desc) {
-    const lines = wrap(font, `Sinais: ${equine.signs_desc}`, 8.5, W, 3);
-    for (const l of lines) { text(l, M, y + 4, 8.5, font, INK); y -= 11; }
-    y -= 6;
+  // título
+  const tituloH = 17;
+  box(M, y, W, tituloH);
+  const titulo = fit(bold, dados.title.toUpperCase(), 9, W - 10);
+  page.drawText(titulo, { x: M + (W - bold.widthOfTextAtSize(titulo, 9)) / 2, y: y - 11.5, size: 9, font: bold, color: INK });
+  y -= tituloH;
+
+  for (const row of dados.rows) {
+    const cells = row.map(c => {
+      const w = W * c.w, inner = w - 2 * PAD;
+      const labels = wrap(font, `${c.label}:`, LBL, inner, 2);
+      let size = c.big ? 12 : VAL;
+      if (c.big) while (size > 8 && bold.widthOfTextAtSize(pdfSafe(c.value), size) > inner) size -= 0.5;
+      const lines = c.big ? [fit(bold, c.value, size, inner)] : wrap(font, c.value, size, inner, 3);
+      const top = PAD + labels.length * (LBL + 1) + 2;       // onde começa o valor, abaixo do rótulo
+      return { c, w, size, labels, lines, top, h: top + lines.length * LH + (c.big ? 6 : 1) };
+    });
+    const rowH = Math.max(26, ...cells.map(k => k.h));
+    let x = M;
+    for (const { c, w, size, labels, lines, top } of cells) {
+      box(x, y, w, rowH);
+      labels.forEach((l, i) => page.drawText(l, { x: x + PAD, y: y - PAD - (i + 1) * (LBL + 1) + 1.5, size: LBL, font, color: INK }));
+      lines.forEach((l, i) => {
+        page.drawText(l, { x: x + PAD, y: y - top - (i + 1) * LH + 2 + (c.big ? -4 : 0), size, font: c.big ? bold : font, color: INK });
+      });
+      x += w;
+    }
+    y -= rowH;
   }
 
-  section('Proprietário e propriedade');
-  grid([
-    ['Proprietário', owner?.name, 2], ['CPF/CNPJ', owner ? maskCpfCnpj(owner.cpf_cnpj) : null],
-    ['Propriedade', property?.name, 2], ['Cidade/UF', property ? [property.city, property.uf].filter(Boolean).join('/') : null],
-  ]);
+  // pelagem (caixa menor, solta) e descrição do animal
+  y -= 6;
+  const pelW = W * 0.32, pelLines = wrap(font, dados.pelagem, VAL, pelW - 2 * PAD, 2);
+  const pelH = PAD + LBL + 3 + pelLines.length * LH + 1;
+  box(M, y, pelW, pelH);
+  text('Pelagem:', M + PAD, y - PAD - LBL + 1, LBL);
+  pelLines.forEach((l, i) => text(l, M + PAD, y - PAD - LBL - 3 - (i + 1) * LH + 2, VAL));
+  y -= pelH + 6;
 
-  const v = examValidity(exam.collection_date);
-  section('Exame');
-  grid([
-    ['Exame', EXAM_LABEL[exam.exam_type]], ['Nº da requisição', exam.number], ['Colheita', formatBrDate(exam.collection_date)],
-    ['Laboratório', exam.laboratory, 2], ['Validade estimada', v ? formatBrDate(v.until) : null],
-  ]);
+  const descLines = wrap(font, dados.descricao, VAL, W - 2 * PAD, 5);
+  const descH = Math.max(54, PAD + LBL + 6 + descLines.length * LH + 4);
+  box(M, y, W, descH);
+  text('Descrição do Animal:', M + PAD, y - PAD - LBL + 1, LBL);
+  descLines.forEach((l, i) => text(l, M + PAD, y - PAD - LBL - 6 - (i + 1) * LH + 2, VAL));
+  y -= descH + 4;
+  text(CLASSIFICACAO_LEGENDA, M, y - 6, 6, font, MUTED);
+  y -= 26;
 
   // ── Anexos ──
-  section('Anexos deste documento');
+  text('ANEXOS DESTE DOCUMENTO', M, y, 8, bold, GREEN); y -= 8;
   const anexos = [
     input.resenha ? 'Resenha do animal (página 2)' : 'Resenha: não cadastrada pelo veterinário',
     input.laudo ? `Laudo original do laboratório (a partir da página ${input.resenha ? 3 : 2})` : 'Laudo do laboratório: ainda não disponível',
