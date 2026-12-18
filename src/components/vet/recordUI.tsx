@@ -339,7 +339,7 @@ export function SanitaryCards({ exams }: { exams: readonly ExamForCard[] }) {
                 </p>
                 <div style={{ marginTop: 'auto', paddingTop: 14 }}>
                   {exam.laudo_available ? (
-                    <a href={`/api/sgq/laudo?id=${exam.id}`} target="_blank" rel="noreferrer" className="rec-link"
+                    <a href={`/vet/laudo/${exam.id}`} className="rec-link"
                        style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.8125rem', fontWeight: 600, color: VET_BLUE }}>
                       <Icon d={ICON.file} size={14} /> Abrir laudo
                     </a>

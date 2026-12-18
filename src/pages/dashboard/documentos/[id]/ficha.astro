@@ -1,0 +1,18 @@
+---
+// Ficha técnica do animal, visão do dono (só animais compartilhados com ele — RLS)
+export const prerender = false;
+import DocLayout from '../../../../layouts/DocLayout.astro';
+import FichaTecnicaDoc from '../../../../components/docs/FichaTecnicaDoc.astro';
+import { createServerSupabaseClient, isValidUUID } from '../../../../lib/supabase';
+import { loadFichaTecnica } from '../../../../lib/fichaTecnica';
+
+const { id } = Astro.params;
+if (!id || !isValidUUID(id)) return Astro.redirect('/dashboard/documentos');
+const supabase = createServerSupabaseClient(Astro.request, new Headers());
+const ficha = await loadFichaTecnica(supabase, id);
+if (!ficha) return Astro.redirect('/dashboard/documentos');
+---
+
+<DocLayout title={`Ficha técnica — ${ficha.equine.name} — EquiCore`} backHref={`/dashboard/documentos/${id}`} backLabel={ficha.equine.name}>
+  <FichaTecnicaDoc ficha={ficha} />
+</DocLayout>

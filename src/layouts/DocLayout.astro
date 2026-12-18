@@ -1,0 +1,99 @@
+---
+// Layout de documento (ficha técnica, laudo): sempre claro, folha A4 centrada,
+// barra de ações que some na impressão. "Baixar PDF" abre a impressão do
+// navegador (Salvar como PDF); com ?pdf=1 a impressão abre sozinha.
+import '../styles/global.css';
+
+interface Props {
+  title: string;
+  backHref: string;
+  backLabel: string;
+}
+const { title, backHref, backLabel } = Astro.props;
+---
+
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex" />
+    <link rel="icon" type="image/png" href="/images/favicon.png" />
+    <title>{title}</title>
+  </head>
+  <body class="doc-body antialiased">
+    <nav class="doc-toolbar no-print">
+      <a href={backHref} class="doc-back">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+        {backLabel}
+      </a>
+      <div class="doc-actions">
+        <slot name="actions" />
+        <button type="button" class="doc-btn doc-btn-primary" data-print>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+          Baixar PDF
+        </button>
+      </div>
+    </nav>
+    <p class="doc-hint no-print">Para baixar, escolha <strong>Salvar como PDF</strong> na janela de impressão.</p>
+    <main class="doc-sheet">
+      <slot />
+    </main>
+
+    <script is:inline>
+      document.querySelectorAll('[data-print]').forEach(b => b.addEventListener('click', () => window.print()));
+      if (new URLSearchParams(location.search).get('pdf') === '1') window.addEventListener('load', () => setTimeout(() => window.print(), 400));
+    </script>
+  </body>
+</html>
+
+<style is:global>
+  .doc-body { background: #eef1f0; color: #17201d; min-height: 100vh; font-family: var(--font-sans); }
+  .doc-toolbar { max-width: 210mm; margin: 0 auto; padding: 18px 4px 8px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .doc-back { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; color: #138471; text-decoration: none; }
+  .doc-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .doc-btn { display: inline-flex; align-items: center; gap: 7px; padding: 9px 16px; border-radius: 10px; font-size: 13px; font-weight: 700; border: 1px solid #cfd8d5; background: #fff; color: #17201d; cursor: pointer; text-decoration: none; }
+  .doc-btn-primary { background: #138471; border-color: #138471; color: #fff; }
+  .doc-hint { max-width: 210mm; margin: 0 auto 10px; padding: 0 4px; font-size: 12px; color: #5f6b67; }
+  .doc-sheet { max-width: 210mm; margin: 0 auto 40px; background: #fff; border-radius: 14px; box-shadow: 0 6px 30px rgb(0 0 0 / 0.08); padding: 14mm 14mm 16mm; }
+  @media (max-width: 640px) { .doc-sheet { padding: 20px 16px; border-radius: 0; } }
+
+  /* Peças do documento */
+  .doc-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-bottom: 14px; border-bottom: 3px solid #138471; }
+  .doc-head img { height: 46px; width: auto; }
+  .doc-head-title { text-align: right; }
+  .doc-head-title p { margin: 0; font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: #5f6b67; font-weight: 700; }
+  .doc-head-title h1 { margin: 2px 0 0; font-size: 20px; font-weight: 800; letter-spacing: -0.01em; color: #17201d; }
+  .doc-section { margin-top: 18px; break-inside: avoid; }
+  .doc-section h2 { margin: 0 0 8px; font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: #138471; font-weight: 800; }
+  .doc-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; border: 1px solid #dfe6e3; border-radius: 10px; overflow: hidden; }
+  .doc-grid > div { padding: 8px 10px; border-right: 1px solid #dfe6e3; border-bottom: 1px solid #dfe6e3; }
+  .doc-grid dt { font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: #6b7774; font-weight: 700; }
+  .doc-grid dd { margin: 2px 0 0; font-size: 13px; font-weight: 600; color: #17201d; word-break: break-word; }
+  .doc-grid .span-2 { grid-column: span 2; }
+  .doc-grid .span-3 { grid-column: span 3; }
+  @media (max-width: 640px) { .doc-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .doc-grid .span-3 { grid-column: span 2; } }
+  .doc-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .doc-table th { text-align: left; font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: #6b7774; padding: 6px 8px; border-bottom: 1px solid #dfe6e3; }
+  .doc-table td { padding: 7px 8px; border-bottom: 1px solid #eef2f0; vertical-align: top; }
+  .doc-pill { display: inline-block; font-size: 10px; font-weight: 800; padding: 2px 8px; border-radius: 999px; }
+  .doc-pill.valid { background: #e3f4ec; color: #17734a; }
+  .doc-pill.expiring { background: #fdf0dc; color: #9a5a05; }
+  .doc-pill.expired { background: #fde4e4; color: #b42323; }
+  .doc-pill.none { background: #eef1f0; color: #5f6b67; }
+  .doc-resenha { border: 1px solid #dfe6e3; border-radius: 10px; padding: 8px; text-align: center; }
+  .doc-resenha img { max-width: 100%; max-height: 330px; object-fit: contain; }
+  .doc-muted { color: #6b7774; font-size: 12px; }
+  .doc-sign { margin-top: 34px; display: grid; grid-template-columns: 1fr 1fr; gap: 28px; break-inside: avoid; }
+  .doc-sign-line { border-top: 1px solid #17201d; padding-top: 6px; font-size: 12px; text-align: center; }
+  .doc-sign-line strong { display: block; font-size: 13px; }
+  .doc-foot { margin-top: 22px; padding-top: 10px; border-top: 1px solid #dfe6e3; display: flex; justify-content: space-between; gap: 12px; font-size: 10px; color: #6b7774; }
+
+  @page { size: A4; margin: 12mm; }
+  @media print {
+    .no-print { display: none !important; }
+    .doc-body { background: #fff; }
+    .doc-sheet { max-width: none; margin: 0; padding: 0; box-shadow: none; border-radius: 0; }
+    * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  }
+</style>

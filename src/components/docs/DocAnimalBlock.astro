@@ -1,0 +1,45 @@
+---
+// Bloco de identificação usado no topo da ficha técnica e do laudo:
+// animal, proprietário e propriedade (obrigatório no laudo).
+import type { FichaTecnica } from '../../lib/fichaTecnica';
+import { formatBrDate } from '../../lib/examStatus';
+import { maskCpfCnpj } from '../../lib/br';
+
+interface Props { ficha: FichaTecnica; compact?: boolean }
+const { ficha, compact = false } = Astro.props;
+const { equine, owner, property, photoUrl, photoIsImage } = ficha;
+
+const age = equine.age_years != null ? `${equine.age_years} ${equine.age_years === 1 ? 'ano' : 'anos'}` : null;
+const nascimento = [equine.birth_date ? formatBrDate(equine.birth_date) : null, age].filter(Boolean).join(' · ') || null;
+const place = property ? [property.city, property.uf].filter(Boolean).join('/') : '';
+---
+
+<section class="doc-section" style="display: flex; gap: 14px; align-items: flex-start;">
+  {!compact && photoUrl && photoIsImage && (
+    <img src={photoUrl} alt={`Foto de ${equine.name}`} style="width: 110px; height: 110px; object-fit: cover; border-radius: 10px; border: 1px solid #dfe6e3; flex-shrink: 0;" />
+  )}
+  <div style="flex: 1; min-width: 0;">
+    <h2>Animal</h2>
+    <dl class="doc-grid" style="margin: 0;">
+      <div class="span-2"><dt>Nome</dt><dd>{equine.name}</dd></div>
+      <div><dt>Espécie</dt><dd>{equine.species || '—'}</dd></div>
+      <div><dt>Raça</dt><dd>{equine.breed || '—'}</dd></div>
+      <div><dt>Pelagem</dt><dd>{equine.coat || '—'}</dd></div>
+      <div><dt>Sexo</dt><dd>{equine.sex || '—'}</dd></div>
+      <div><dt>Nascimento</dt><dd>{nascimento || '—'}</dd></div>
+      <div><dt>Nº do chip</dt><dd>{equine.chip || '—'}</dd></div>
+      <div><dt>Registro/Marca</dt><dd>{equine.registry_brand || '—'}</dd></div>
+      {!compact && equine.signs_desc && <div class="span-3"><dt>Sinais</dt><dd style="font-weight: 500;">{equine.signs_desc}</dd></div>}
+    </dl>
+  </div>
+</section>
+
+<section class="doc-section">
+  <h2>Proprietário e propriedade</h2>
+  <dl class="doc-grid" style="margin: 0;">
+    <div class="span-2"><dt>Proprietário</dt><dd>{owner?.name || '—'}</dd></div>
+    <div><dt>CPF/CNPJ</dt><dd>{owner ? maskCpfCnpj(owner.cpf_cnpj) : '—'}</dd></div>
+    <div class="span-2"><dt>Propriedade</dt><dd>{property?.name || '—'}</dd></div>
+    <div><dt>Cidade/UF</dt><dd>{place || '—'}</dd></div>
+  </dl>
+</section>

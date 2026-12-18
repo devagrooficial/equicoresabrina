@@ -1,0 +1,102 @@
+---
+// Ficha técnica do animal (17/12/2026): identificação, proprietário,
+// propriedade, situação sanitária (AIE e mormo), exames, resenha, histórico de
+// saúde e assinatura do veterinário. Usada pelo dono e pelo veterinário.
+import type { FichaTecnica } from '../../lib/fichaTecnica';
+import { EXAM_LABEL } from '../../lib/sgq/labels';
+import { examValidity, EXAM_GROUP_LABEL, formatBrDate, latestExam, type ExamGroup } from '../../lib/examStatus';
+import { maskCpfCnpj } from '../../lib/br';
+import DocHead from './DocHead.astro';
+import DocAnimalBlock from './DocAnimalBlock.astro';
+import DocSignature from './DocSignature.astro';
+
+interface Props { ficha: FichaTecnica }
+const { ficha } = Astro.props;
+const { equine, exams, healthGroups, resenhaUrl, resenhaIsImage, vet } = ficha;
+
+const sanitary = (['aie', 'mormo'] as ExamGroup[]).map(group => {
+  const exam = latestExam(exams, group);
+  const v = examValidity(exam?.collection_date);
+  return { group, exam, v };
+});
+---
+
+<DocHead eyebrow="Ficha técnica do animal" title={equine.name} />
+
+<DocAnimalBlock ficha={ficha} />
+
+<section class="doc-section">
+  <h2>Situação sanitária</h2>
+  <table class="doc-table">
+    <thead><tr><th>Exame</th><th>Nº</th><th>Colheita</th><th>Validade</th><th>Laboratório</th><th>Situação</th></tr></thead>
+    <tbody>
+      {sanitary.map(({ group, exam, v }) => (
+        <tr>
+          <td><strong>{EXAM_GROUP_LABEL[group].short}</strong>{exam ? <span class="doc-muted"> · {EXAM_LABEL[exam.exam_type]}</span> : null}</td>
+          <td>{exam?.number ?? '—'}</td>
+          <td>{exam ? formatBrDate(exam.collection_date) : '—'}</td>
+          <td>{v ? formatBrDate(v.until) : '—'}</td>
+          <td>{exam?.laboratory ?? '—'}</td>
+          <td><span class={`doc-pill ${v?.state ?? 'none'}`}>{v ? v.label : 'Sem exame'}</span></td>
+        </tr>
+      ))}
+    </tbody>
+  </table>
+  <p class="doc-muted" style="margin-top: 6px;">Validade estimada em 60 dias após a colheita; a data oficial é a do laudo.</p>
+</section>
+
+{exams.length > 0 && (
+  <section class="doc-section">
+    <h2>Histórico de exames</h2>
+    <table class="doc-table">
+      <thead><tr><th>Exame</th><th>Nº</th><th>Colheita</th><th>Laboratório</th><th>Laudo</th></tr></thead>
+      <tbody>
+        {exams.map(exam => (
+          <tr>
+            <td>{EXAM_LABEL[exam.exam_type]}</td>
+            <td>{exam.number}</td>
+            <td>{formatBrDate(exam.collection_date)}</td>
+            <td>{exam.laboratory ?? '—'}</td>
+            <td>{exam.laudo_available ? 'Disponível' : exam.sgq_code ? 'Aguardando' : 'Sem laudo'}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </section>
+)}
+
+<section class="doc-section">
+  <h2>Resenha</h2>
+  {resenhaUrl && resenhaIsImage ? (
+    <div class="doc-resenha"><img src={resenhaUrl} alt={`Resenha de ${equine.name}`} /></div>
+  ) : resenhaUrl ? (
+    <p class="doc-muted">A resenha deste animal está em PDF: <a href={resenhaUrl} target="_blank" rel="noopener">abrir resenha</a>.</p>
+  ) : (
+    <p class="doc-muted">Resenha ainda não cadastrada pelo veterinário.</p>
+  )}
+</section>
+
+{healthGroups.length > 0 && (
+  <section class="doc-section">
+    <h2>Histórico de saúde</h2>
+    <table class="doc-table">
+      <thead><tr><th>Tipo</th><th>Data</th><th>Registro</th></tr></thead>
+      <tbody>
+        {healthGroups.flatMap(group => group.records.map(record => (
+          <tr>
+            <td>{group.label}</td>
+            <td style="white-space: nowrap;">{formatBrDate(record.event_date)}</td>
+            <td>
+              <strong>{record.title ?? group.label}</strong>
+              {Object.keys(record.data ?? {}).length > 0 && (
+                <span class="doc-muted"> · {Object.entries(record.data).map(([k, val]) => `${k}: ${val}`).join(' · ')}</span>
+              )}
+            </td>
+          </tr>
+        )))}
+      </tbody>
+    </table>
+  </section>
+)}
+
+<DocSignature vet={vet} ownerName={ficha.owner?.name ?? null} ownerDoc={ficha.owner ? maskCpfCnpj(ficha.owner.cpf_cnpj) : null} />

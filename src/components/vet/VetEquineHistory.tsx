@@ -267,6 +267,7 @@ export default function VetEquineHistory({ equineId }: { equineId: string }) {
 
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10, marginTop: 18, paddingTop: 16, borderTop: `1px solid ${C.border}` }}>
           <ButtonLink href={`/vet/cadastros/equino?id=${equine.id}`} variant="primary" icon={ICON.pencil}>Editar cadastro</ButtonLink>
+          <ButtonLink href={`/vet/equino/${equine.id}/ficha`} icon={ICON.file}>Ficha técnica</ButtonLink>
           <button type="button" onClick={toggleShare} disabled={sharing} className="rec-btn" aria-pressed={equine.shared_with_owner}
                   title="O dono vê o animal no aplicativo dele quando o CPF/CNPJ do perfil é o mesmo do proprietário"
                   style={{
@@ -422,7 +423,7 @@ export default function VetEquineHistory({ equineId }: { equineId: string }) {
                         <td style={{ ...td, color: C.muted }}>{exam.laboratory ?? '—'}</td>
                         <td style={td}>
                           {exam.laudo_available ? (
-                            <a href={`/api/sgq/laudo?id=${exam.id}`} target="_blank" rel="noreferrer" className="rec-link"
+                            <a href={`/vet/laudo/${exam.id}`} className="rec-link"
                                style={{ color: VET_BLUE, fontWeight: 600 }}>
                               Abrir laudo
                             </a>

@@ -1,0 +1,20 @@
+---
+// Laudo com os dados do animal e do proprietário no topo, visão do veterinário (RLS)
+export const prerender = false;
+import DocLayout from '../../../layouts/DocLayout.astro';
+import LaudoDoc from '../../../components/docs/LaudoDoc.astro';
+import { createServerSupabaseClient, isValidUUID } from '../../../lib/supabase';
+import { loadExam, loadFichaTecnica } from '../../../lib/fichaTecnica';
+
+const { examId } = Astro.params;
+if (!examId || !isValidUUID(examId)) return Astro.redirect('/vet/registros');
+const supabase = createServerSupabaseClient(Astro.request, new Headers());
+const exam = await loadExam(supabase, examId);
+const ficha = exam ? await loadFichaTecnica(supabase, exam.equine_id) : null;
+if (!exam || !ficha) return Astro.redirect('/vet/registros');
+---
+
+<DocLayout title={`Laudo ${exam.number} — ${ficha.equine.name} — EquiCore`} backHref={`/vet/equino/${exam.equine_id}`} backLabel={ficha.equine.name}>
+  <a slot="actions" class="doc-btn" href={`/vet/equino/${exam.equine_id}/ficha`}>Ficha técnica</a>
+  <LaudoDoc ficha={ficha} exam={exam} />
+</DocLayout>

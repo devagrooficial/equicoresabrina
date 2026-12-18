@@ -1,0 +1,27 @@
+---
+// Assinaturas e rodapé dos documentos: veterinário responsável (nome e CRMV)
+// e proprietário; local e data ficam em branco para preencher na assinatura.
+import type { LinkedVet } from '../../lib/vetLinks';
+
+interface Props { vet: LinkedVet | null; ownerName: string | null; ownerDoc: string | null }
+const { vet, ownerName, ownerDoc } = Astro.props;
+const geradoEm = new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' });
+---
+
+<p class="doc-muted" style="margin-top: 26px;">Local e data: ____________________________________, ____/____/________</p>
+
+<div class="doc-sign">
+  <div class="doc-sign-line">
+    <strong>{vet?.full_name || 'Médico veterinário responsável'}</strong>
+    {vet?.crmv ? `CRMV ${vet.crmv}` : 'CRMV ____________'}
+  </div>
+  <div class="doc-sign-line">
+    <strong>{ownerName || 'Proprietário'}</strong>
+    {ownerDoc ? `CPF/CNPJ ${ownerDoc}` : 'Proprietário'}
+  </div>
+</div>
+
+<footer class="doc-foot">
+  <span>Documento gerado pelo EquiCore em {geradoEm}</span>
+  <span>equicore.com.br</span>
+</footer>

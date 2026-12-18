@@ -1,0 +1,14 @@
+---
+// Cabeçalho dos documentos do EquiCore: logo + tipo do documento + título.
+interface Props { eyebrow: string; title: string; subtitle?: string | null }
+const { eyebrow, title, subtitle } = Astro.props;
+---
+
+<header class="doc-head">
+  <img src="/images/logodark.png" alt="EquiCore" />
+  <div class="doc-head-title">
+    <p>{eyebrow}</p>
+    <h1>{title}</h1>
+    {subtitle && <p style="letter-spacing: normal; text-transform: none; font-weight: 600; margin-top: 2px;">{subtitle}</p>}
+  </div>
+</header>

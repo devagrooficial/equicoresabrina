@@ -1,0 +1,18 @@
+---
+// Ficha técnica do animal, visão do veterinário (animais dele — RLS)
+export const prerender = false;
+import DocLayout from '../../../../layouts/DocLayout.astro';
+import FichaTecnicaDoc from '../../../../components/docs/FichaTecnicaDoc.astro';
+import { createServerSupabaseClient, isValidUUID } from '../../../../lib/supabase';
+import { loadFichaTecnica } from '../../../../lib/fichaTecnica';
+
+const { id } = Astro.params;
+if (!id || !isValidUUID(id)) return Astro.redirect('/vet/registros');
+const supabase = createServerSupabaseClient(Astro.request, new Headers());
+const ficha = await loadFichaTecnica(supabase, id);
+if (!ficha) return Astro.redirect('/vet/registros');
+---
+
+<DocLayout title={`Ficha técnica — ${ficha.equine.name} — EquiCore`} backHref={`/vet/equino/${id}`} backLabel={ficha.equine.name}>
+  <FichaTecnicaDoc ficha={ficha} />
+</DocLayout>
