@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { z } from 'zod';
 import { createClient } from '../../lib/supabase';
 import { safeNext } from '../../lib/safeNext';
@@ -27,6 +27,9 @@ const inputBase: React.CSSProperties = {
   boxSizing: 'border-box',
   transition: 'border-color 0.15s',
 };
+
+// Claro sobre o degradê no celular; verde sobre o fundo da página em tela grande.
+const legalLink = 'font-medium text-white underline lg:font-normal lg:text-[hsl(168_83%_29%)] lg:no-underline';
 
 const schema = z.object({
   email: z.string().email('E-mail inválido'),
@@ -64,10 +67,6 @@ export default function LoginForm() {
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [focusedField, setFocusedField] = useState<string | null>(null);
-  const [isDark, setIsDark] = useState(false);
-  // Lido após a hidratação: no SSR não há tema, e ler no useState faz o React
-  // manter a logo errada (mismatch de hidratação não é corrigido).
-  useEffect(() => { setIsDark(document.documentElement.classList.contains('dark')); }, []);
 
   const supabase = createClient();
 
@@ -165,10 +164,10 @@ export default function LoginForm() {
 
   return (
     <div style={{ width: '100%', maxWidth: 400 }}>
-      {/* Em tela grande a logo já está na capa lateral (AuthLayout cover) */}
+      {/* Em tela grande a logo já está na capa lateral (AuthLayout cover); no celular o fundo é o degradê verde */}
       <div className="lg:hidden" style={{ textAlign: 'center', marginBottom: '2rem' }}>
         <img
-          src={isDark ? '/images/logowhite.png' : '/images/logodark.png'}
+          src="/images/logowhite.png"
           alt="EquiCore"
           style={{ height: 64, margin: '0 auto', display: 'block' }}
           onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }}
@@ -258,11 +257,11 @@ export default function LoginForm() {
         </div>
       </div>
 
-      <p style={{ textAlign: 'center', fontSize: '0.75rem', color: C.muted, marginTop: '1.5rem' }}>
+      <p className="text-white/80 lg:text-[hsl(var(--muted-foreground))]" style={{ textAlign: 'center', fontSize: '0.75rem', marginTop: '1.5rem' }}>
         Ao entrar, você concorda com os{' '}
-        <a href="/termos" target="_blank" rel="noopener" style={{ color: C.green, textDecoration: 'none' }}>Termos de Uso</a>
+        <a href="/termos" target="_blank" rel="noopener" className={legalLink}>Termos de Uso</a>
         {' '}e a{' '}
-        <a href="/privacidade" target="_blank" rel="noopener" style={{ color: C.green, textDecoration: 'none' }}>Política de Privacidade</a>.
+        <a href="/privacidade" target="_blank" rel="noopener" className={legalLink}>Política de Privacidade</a>.
       </p>
     </div>
   );

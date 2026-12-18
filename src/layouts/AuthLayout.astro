@@ -3,7 +3,7 @@ import '../styles/global.css';
 
 interface Props {
   title?: string;
-  /** Mostra a capa lateral com o cavalo (telas grandes). */
+  /** Capa da marca: painel lateral em telas grandes, fundo da página no celular. */
   cover?: boolean;
 }
 const { title = 'EquiCore', cover = false } = Astro.props;
@@ -31,7 +31,7 @@ const COVER_IMAGE: string | null = null;
     </script>
   </head>
   <body class={cover
-          ? 'min-h-screen antialiased lg:grid lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]'
+          ? 'auth-cover-page min-h-screen antialiased lg:grid lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]'
           : 'min-h-screen antialiased flex items-center justify-center p-4'}
         style="background: hsl(var(--background)); color: hsl(var(--foreground));">
     {cover ? (
@@ -50,7 +50,7 @@ const COVER_IMAGE: string | null = null;
           </div>
           <p class="relative z-10 text-xs text-white/60">© {new Date().getFullYear()} EquiCore</p>
         </aside>
-        <main class="flex min-h-screen items-center justify-center p-4 sm:p-8">
+        <main class="auth-cover-main flex min-h-screen items-center justify-center p-4 sm:p-8">
           <slot />
         </main>
       </>
@@ -61,11 +61,20 @@ const COVER_IMAGE: string | null = null;
 </html>
 
 <style>
-  .auth-cover {
+  .auth-cover,
+  .auth-cover-main {
     --cover-img: none; /* a foto, quando houver, vem no style do <aside> */
     background:
       linear-gradient(160deg, hsl(168 83% 18% / 0.55) 0%, hsl(168 83% 10% / 0.85) 70%, hsl(168 60% 6% / 0.95) 100%),
       var(--cover-img) center / cover no-repeat,
       linear-gradient(160deg, hsl(168 83% 29%) 0%, hsl(168 83% 14%) 100%);
+  }
+  /* Em tela grande o degradê fica só na capa lateral. */
+  @media (min-width: 1024px) {
+    .auth-cover-main { background: none; }
+  }
+  /* No celular, evita a faixa branca ao puxar a página além do fim. */
+  @media not all and (min-width: 1024px) {
+    .auth-cover-page { background: hsl(168 70% 9%) !important; }
   }
 </style>
