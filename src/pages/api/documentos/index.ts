@@ -1,8 +1,11 @@
 import type { APIRoute } from 'astro';
+import { createHash } from 'node:crypto';
 import { isValidUUID } from '../../../lib/supabase';
 import { getSupabaseAdmin } from '../../../lib/supabaseAdmin';
 import { apiSession, isMissingTable, json } from '../../../lib/apiSession';
 import { loadExam } from '../../../lib/fichaTecnica';
+import { checkPdfSignature, hideCpf, matchSigner } from '../../../lib/pdfSignature';
+import { isMissingColumn, SIGNATURE_COLUMNS, type StoredSigner } from '../../../lib/documentSigners';
 
 export const prerender = false;
 
@@ -12,7 +15,8 @@ const SQL_MSG = 'Envio de documentos indisponível: falta rodar supabase/vet_doc
 
 // Documentos assinados (laudo montado e assinado fora do app).
 // GET    ?equineId= | ?examId=  — lista (vet: os dele; dono: os compartilhados — RLS)
-// POST   multipart examId + file (PDF) — veterinário envia o assinado
+// POST   multipart examId + file (PDF) — veterinário envia o assinado; a assinatura
+//        digital é conferida antes de guardar (PDF sem assinatura válida é recusado)
 // DELETE ?id=                   — veterinário exclui (linha e arquivo)
 export const GET: APIRoute = async ({ request, url }) => {
   const s = await apiSession(request);
@@ -22,9 +26,12 @@ export const GET: APIRoute = async ({ request, url }) => {
   const examId = url.searchParams.get('examId') ?? '';
   if (!isValidUUID(equineId) && !isValidUUID(examId)) return json({ error: 'Informe o animal ou o exame.' }, 400, headers);
 
-  let q = db.from('vet_equine_documents').select(COLUMNS).order('created_at', { ascending: false });
-  q = isValidUUID(examId) ? q.eq('exam_id', examId) : q.eq('equine_id', equineId);
-  const { data, error } = await q;
+  const list = (columns: string) => {
+    const q = db.from('vet_equine_documents').select(columns).order('created_at', { ascending: false });
+    return isValidUUID(examId) ? q.eq('exam_id', examId) : q.eq('equine_id', equineId);
+  };
+  let { data, error } = await list(`${COLUMNS}, ${SIGNATURE_COLUMNS}`);
+  if (isMissingColumn(error)) ({ data, error } = await list(COLUMNS));
   if (error) {
     if (isMissingTable(error)) return json({ documents: [], unavailable: SQL_MSG }, 200, headers);
     console.error('[documentos] lista', error);
@@ -57,6 +64,16 @@ export const POST: APIRoute = async ({ request }) => {
   const { data: owned } = await db.from('vet_equine_exams').select('vet_id').eq('id', examId).maybeSingle();
   if (owned?.vet_id !== user.id) return json({ error: 'Só o veterinário do exame pode enviar o laudo assinado.' }, 403, headers);
 
+  // Assinatura digital: existe, o arquivo não mudou depois dela e o certificado é ICP-Brasil ou gov.br
+  const check = checkPdfSignature(bytes);
+  if (!check.ok) return json({ error: check.message, reason: check.reason }, 422, headers);
+  const { data: vet } = await db.from('profiles').select('full_name, cpf').eq('id', user.id).maybeSingle();
+  const match = matchSigner(check.signers, vet ?? {});
+  if (match === 'outro_cpf') {
+    return json({ error: 'O CPF de quem assinou este PDF não é o do seu cadastro. Assine com o seu próprio certificado.', reason: 'outro_cpf' }, 422, headers);
+  }
+  const signers: StoredSigner[] = check.signers.map(x => ({ ...x, cpf: hideCpf(x.cpf) }));
+
   const safeNumber = exam.number.replace(/[^\w-]+/g, '-').slice(0, 40);
   const path = `${user.id}/equinos/${exam.equine_id}/laudo-assinado-${safeNumber}-${Date.now()}.pdf`;
   const { error: upErr } = await db.storage.from('docs').upload(path, bytes, { contentType: 'application/pdf' });
@@ -75,7 +92,16 @@ export const POST: APIRoute = async ({ request }) => {
     console.error('[documentos] insert', error);
     return json({ error: 'Não foi possível registrar o documento.' }, 500, headers);
   }
-  return json({ document: row }, 201, headers);
+  // O selo só é gravável pelo servidor (trigger de document_signatures.sql). Se falhar
+  // (ex.: SQL não rodado), o envio vale do mesmo jeito: a assinatura já foi conferida.
+  const seal = { signers, signature_match: match };
+  try {
+    const { error: sealErr } = await getSupabaseAdmin().from('vet_equine_documents').update({
+      ...seal, signature_checked_at: new Date().toISOString(), file_sha256: createHash('sha256').update(bytes).digest('hex'),
+    }).eq('id', row.id);
+    if (sealErr) console.error('[documentos] selo da assinatura', sealErr);
+  } catch (err) { console.error('[documentos] selo da assinatura', err); }
+  return json({ document: { ...row, ...seal } }, 201, headers);
 };
 
 export const DELETE: APIRoute = async ({ request, url }) => {

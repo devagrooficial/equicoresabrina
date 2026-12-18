@@ -2,6 +2,7 @@
 // montado em PDF, 2) assinar fora do app, 3) enviar o PDF assinado e
 // compartilhar com o dono (que recebe e-mail). Não aparece na impressão.
 import { useEffect, useRef, useState } from 'react';
+import { signersText } from '../../lib/documentSigners';
 
 interface Doc {
   id: string;
@@ -9,6 +10,8 @@ interface Doc {
   shared_with_owner: boolean;
   shared_at: string | null;
   created_at: string;
+  signers?: unknown;
+  signature_match?: string | null;
 }
 
 const GREEN = '#138471';
@@ -49,8 +52,12 @@ export default function SignedDocsPanel({ examId, montadoHref }: { examId: strin
     const res = await fetch('/api/documentos', { method: 'POST', body: form });
     const body = await res.json().catch(() => ({}));
     setBusy(null);
+    if (res.status === 413) { setMsg({ ok: false, text: 'Arquivo grande demais para enviar.' }); return; }
     if (!res.ok) { setMsg({ ok: false, text: body.error ?? 'Falha ao enviar.' }); return; }
-    setMsg({ ok: true, text: 'PDF assinado enviado. Agora é só compartilhar com o dono.' });
+    const seal = signersText(body.document?.signers) ?? 'PDF assinado enviado';
+    setMsg(body.document?.signature_match === 'diferente'
+      ? { ok: false, text: `${seal}. A assinatura é válida, mas o nome é diferente do seu cadastro. Confira se é o arquivo certo antes de compartilhar.` }
+      : { ok: true, text: `${seal}. Assinatura válida: agora é só compartilhar com o dono.` });
     load();
   }
 
@@ -94,14 +101,14 @@ export default function SignedDocsPanel({ examId, montadoHref }: { examId: strin
         PDF único com capa (animal, proprietário, propriedade e exame), resenha e o laudo do laboratório.{' '}
         <a href={montadoHref} className="doc-btn doc-btn-primary" style={{ marginTop: 8 }}>Baixar laudo montado (PDF)</a>
       </>)}
-      {step(2, 'Assine fora do EquiCore', <>Use o assinador do gov.br ou o seu certificado digital e salve o PDF assinado.</>)}
+      {step(2, 'Assine fora do EquiCore', <>Use o assinador do gov.br ou o seu certificado digital e salve o PDF assinado. Não imprima nem salve o arquivo de novo depois: isso invalida a assinatura.</>)}
       {step(3, 'Envie o PDF assinado e compartilhe com o dono', <>
         {unavailable ? <span style={{ color: '#9a5a05' }}>{unavailable}</span> : (
           <>
             <input ref={fileRef} type="file" accept="application/pdf" style={{ display: 'none' }}
                    onChange={e => { const f = e.target.files?.[0]; if (f) upload(f); e.target.value = ''; }} />
             <button type="button" className="doc-btn" disabled={busy === 'upload'} onClick={() => fileRef.current?.click()}>
-              {busy === 'upload' ? 'Enviando…' : 'Enviar PDF assinado'}
+              {busy === 'upload' ? 'Conferindo a assinatura…' : 'Enviar PDF assinado'}
             </button>
             {loading ? <p style={{ margin: '8px 0 0' }}>Carregando…</p> : docs.length > 0 && (
               <ul style={{ listStyle: 'none', margin: '10px 0 0', padding: 0 }}>
@@ -109,6 +116,11 @@ export default function SignedDocsPanel({ examId, montadoHref }: { examId: strin
                   <li key={doc.id} style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, padding: '8px 0', borderTop: '1px solid #eef2f0' }}>
                     <span style={{ flex: 1, minWidth: 180 }}>
                       <strong style={{ color: '#17201d' }}>{doc.file_name || 'Laudo assinado'}</strong>
+                      <br />
+                      {signersText(doc.signers)
+                        ? <span style={{ color: GREEN, fontWeight: 600 }}>✓ {signersText(doc.signers)}</span>
+                        : <span style={{ color: '#9a5a05' }}>Assinatura não conferida pelo EquiCore</span>}
+                      {doc.signature_match === 'diferente' && <span style={{ color: '#9a5a05' }}> · nome diferente do seu cadastro</span>}
                       <br />
                       enviado em {fmt(doc.created_at)}{doc.shared_with_owner ? ` · compartilhado em ${fmt(doc.shared_at)}` : ' · não compartilhado'}
                     </span>

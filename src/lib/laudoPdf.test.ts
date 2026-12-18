@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { PDFDocument } from 'pdf-lib';
+import { PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream, decodePDFRawStream } from 'pdf-lib';
 import { buildLaudoPdf, mimeFromPath, pdfSafe } from './laudoPdf';
 import { idadeTexto, laudoDados } from './laudoDados';
 
@@ -34,6 +34,24 @@ describe('buildLaudoPdf', () => {
   it('funciona sem logo, resenha e laudo (só a capa)', async () => {
     const parsed = await PDFDocument.load(await buildLaudoPdf({ ficha, exam }));
     expect(parsed.getPageCount()).toBe(1);
+  });
+
+  it('laudo já assinado: páginas sem campo de assinatura e original anexado byte a byte', async () => {
+    const original = new Uint8Array(readFileSync('src/lib/__fixtures__/assinado-vet.pdf'));
+    const out = await PDFDocument.load(await buildLaudoPdf({ ficha, exam, laudo: { bytes: original, mime: 'application/pdf' } }));
+    expect(out.getPageCount()).toBe(2);
+    expect(out.getPage(1).node.Annots()?.size() ?? 0).toBe(0);
+    // o desenho da assinatura continua na página
+    const xobjects = out.getPage(1).node.Resources()!.lookup(PDFName.of('XObject'), PDFDict);
+    expect(xobjects.keys().some(k => k.asString().startsWith('/Assinatura'))).toBe(true);
+    const files = out.catalog.lookup(PDFName.of('Names'), PDFDict).lookup(PDFName.of('EmbeddedFiles'), PDFDict).lookup(PDFName.of('Names'), PDFArray);
+    const stream = files.lookup(1, PDFDict).lookup(PDFName.of('EF'), PDFDict).lookup(PDFName.of('F')) as PDFRawStream;
+    expect(Buffer.from(decodePDFRawStream(stream).decode()).equals(Buffer.from(original))).toBe(true);
+  });
+
+  it('laudo sem assinatura digital não vira anexo', async () => {
+    const out = await PDFDocument.load(await buildLaudoPdf({ ficha, exam, laudo: { bytes: await fakePdf(1), mime: 'application/pdf' } }));
+    expect(out.catalog.has(PDFName.of('Names'))).toBe(false);
   });
 
   it('PDF de laudo corrompido vira página de aviso, sem quebrar', async () => {

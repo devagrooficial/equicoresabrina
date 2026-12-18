@@ -4,9 +4,16 @@
 //              SGQ (laudoDados.ts), anexos e assinaturas
 //   pág. 2   — resenha do animal (imagem; se for PDF, as páginas dele)
 //   pág. 3+  — laudo do laboratório (PDF original; se for imagem, uma página)
+// PDF que já chega assinado digitalmente perde a assinatura ao ter as páginas
+// copiadas (18/12/2026): as páginas entram só para leitura e o arquivo original,
+// com a assinatura intacta, vai anexado dentro do PDF montado.
 // Função pura: recebe os bytes já baixados e devolve o PDF.
 
-import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage, type PDFImage } from 'pdf-lib';
+import {
+  PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber, PDFRef, PDFStream, StandardFonts,
+  concatTransformationMatrix, drawObject, popGraphicsState, pushGraphicsState, rgb,
+  type PDFFont, type PDFPage, type PDFImage,
+} from 'pdf-lib';
 import type { FichaExam, FichaTecnica } from './fichaTecnica';
 import { EXAM_LABEL } from './sgq/labels';
 import { maskCpfCnpj } from './br';
@@ -83,6 +90,70 @@ function drawImageFitted(page: PDFPage, img: PDFImage, x: number, y: number, w: 
   page.drawImage(img, { x: x + (w - dw) / 2, y: y + (h - dh) / 2, width: dw, height: dh });
 }
 
+const numbers = (a: PDFArray | undefined): number[] | null => {
+  const n = a?.asArray().map(v => (a.context.lookup(v) instanceof PDFNumber ? (a.context.lookup(v) as PDFNumber).asNumber() : NaN));
+  return n && n.length >= 4 && n.every(Number.isFinite) ? n : null;
+};
+
+/** O campo é de assinatura? (/FT pode estar no pai do widget) */
+function isSignatureWidget(annot: PDFDict): boolean {
+  for (let d: PDFDict | undefined = annot, i = 0; d && i < 5; i++) {
+    const ft = d.lookup(PDFName.of('FT'));
+    if (ft) return ft === PDFName.of('Sig');
+    d = d.lookupMaybe(PDFName.of('Parent'), PDFDict);
+  }
+  return false;
+}
+
+/**
+ * Troca os campos de assinatura pelo desenho deles. Copiados como campo, os
+ * leitores de PDF acusariam "assinatura inválida" num laudo que é legítimo.
+ */
+function flattenSignatures(page: PDFPage) {
+  const annots = page.node.Annots();
+  if (!annots) return;
+  for (let i = annots.size() - 1; i >= 0; i--) {
+    const annot = annots.lookup(i);
+    if (!(annot instanceof PDFDict) || !isSignatureWidget(annot)) continue;
+    const ref = annot.lookupMaybe(PDFName.of('AP'), PDFDict)?.get(PDFName.of('N'));
+    const form = ref instanceof PDFRef ? page.doc.context.lookup(ref) : undefined;
+    const rect = numbers(annot.lookupMaybe(PDFName.of('Rect'), PDFArray));
+    if (ref instanceof PDFRef && form instanceof PDFStream && rect) {
+      const bbox = numbers(form.dict.lookupMaybe(PDFName.of('BBox'), PDFArray));
+      const m = form.dict.lookupMaybe(PDFName.of('Matrix'), PDFArray);
+      const [a, b, c, d, e, f] = numbers(m) ?? [1, 0, 0, 1, 0, 0];
+      if (bbox) {
+        // caixa do desenho (já com a /Matrix dele) esticada para o /Rect do campo
+        const xs = [0, 2].flatMap(x => [1, 3].map(y => a * bbox[x] + c * bbox[y] + e));
+        const ys = [0, 2].flatMap(x => [1, 3].map(y => b * bbox[x] + d * bbox[y] + f));
+        const x0 = Math.min(...xs), y0 = Math.min(...ys), w = Math.max(...xs) - x0, h = Math.max(...ys) - y0;
+        if (w > 0 && h > 0) {
+          const sx = Math.abs(rect[2] - rect[0]) / w, sy = Math.abs(rect[3] - rect[1]) / h;
+          const key = page.node.newXObject('Assinatura', ref);
+          page.pushOperators(
+            pushGraphicsState(),
+            concatTransformationMatrix(sx, 0, 0, sy, Math.min(rect[0], rect[2]) - x0 * sx, Math.min(rect[1], rect[3]) - y0 * sy),
+            drawObject(key),
+            popGraphicsState(),
+          );
+        }
+      }
+    }
+    annots.remove(i);
+  }
+}
+
+/** Abre o PDF de um anexo e diz se ele traz assinatura digital; null = ilegível ou não é PDF. */
+async function openPdf(file: FileBytes | null | undefined): Promise<{ src: PDFDocument; signed: boolean } | null> {
+  if (!file || !/pdf/i.test(file.mime)) return null;
+  try {
+    const src = await PDFDocument.load(file.bytes, { ignoreEncryption: true });
+    const signed = src.context.enumerateIndirectObjects()
+      .some(([, o]) => o instanceof PDFDict && o.has(PDFName.of('ByteRange')));
+    return { src, signed };
+  } catch { return null; }
+}
+
 export async function buildLaudoPdf(input: LaudoPdfInput): Promise<Uint8Array> {
   const { ficha, exam } = input;
   const { equine, owner, property, vet } = ficha;
@@ -93,6 +164,7 @@ export async function buildLaudoPdf(input: LaudoPdfInput): Promise<Uint8Array> {
   const font = await doc.embedFont(StandardFonts.Helvetica);
   const bold = await doc.embedFont(StandardFonts.HelveticaBold);
   const logo = input.logo ? await embedImage(doc, input.logo) : null;
+  const laudoPdf = await openPdf(input.laudo);
 
   const page = doc.addPage(A4);
   const W = A4[0] - 2 * M;
@@ -176,6 +248,7 @@ export async function buildLaudoPdf(input: LaudoPdfInput): Promise<Uint8Array> {
   const anexos = [
     input.resenha ? 'Resenha do animal (página 2)' : 'Resenha: não cadastrada pelo veterinário',
     input.laudo ? `Laudo original do laboratório (a partir da página ${input.resenha ? 3 : 2})` : 'Laudo do laboratório: ainda não disponível',
+    ...(laudoPdf?.signed ? ['Arquivo original do laboratório, com a assinatura digital dele, anexado dentro deste PDF'] : []),
   ];
   y -= 4;
   for (const a of anexos) { text(`•  ${a}`, M, y, 9, font, INK); y -= 13; }
@@ -201,14 +274,16 @@ export async function buildLaudoPdf(input: LaudoPdfInput): Promise<Uint8Array> {
   page.drawText(site, { x: A4[0] - M - font.widthOfTextAtSize(site, 7.5), y: M + 6, size: 7.5, font, color: MUTED });
 
   // ── Página da resenha ──
-  const appendFile = async (file: FileBytes, titulo: string) => {
-    if (/pdf/i.test(file.mime)) {
+  const appendFile = async (file: FileBytes, titulo: string, opened: Awaited<ReturnType<typeof openPdf>>, anexo: string) => {
+    if (opened) {
+      const { src, signed } = opened;
       try {
-        const src = await PDFDocument.load(file.bytes, { ignoreEncryption: true });
+        src.getPages().forEach(flattenSignatures);
         const pages = await doc.copyPages(src, src.getPageIndices());
         pages.forEach(p => doc.addPage(p));
+        if (signed) await doc.attach(file.bytes, anexo, { mimeType: 'application/pdf', description: `${titulo} (arquivo original assinado)` });
         return;
-      } catch { /* PDF ilegível: cai na página de aviso abaixo */ }
+      } catch (err) { console.error('[laudoPdf] anexo', err); /* cai na página de aviso abaixo */ }
     }
     const p = doc.addPage(A4);
     p.drawText(pdfSafe(titulo.toUpperCase()), { x: M, y: A4[1] - M - 8, size: 9, font: bold, color: GREEN });
@@ -217,8 +292,8 @@ export async function buildLaudoPdf(input: LaudoPdfInput): Promise<Uint8Array> {
     if (img) drawImageFitted(p, img, M, M, A4[0] - 2 * M, A4[1] - 2 * M - 40);
     else p.drawText(pdfSafe('Não foi possível incluir este arquivo no PDF. Abra-o no EquiCore.'), { x: M, y: A4[1] / 2, size: 11, font, color: INK });
   };
-  if (input.resenha) await appendFile(input.resenha, 'Resenha do animal');
-  if (input.laudo) await appendFile(input.laudo, 'Laudo do laboratório');
+  if (input.resenha) await appendFile(input.resenha, 'Resenha do animal', await openPdf(input.resenha), 'resenha-original.pdf');
+  if (input.laudo) await appendFile(input.laudo, 'Laudo do laboratório', laudoPdf, 'laudo-original-do-laboratorio.pdf');
 
   return doc.save();
 }
