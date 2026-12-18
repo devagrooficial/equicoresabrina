@@ -8,6 +8,7 @@
 // loadEquineLinks, que só recebe a linha que o usuário acabou de ler.
 
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { signDocsPath } from './supabaseAdmin';
 import { loadEquineLinks, type LinkedOwner, type LinkedProperty, type LinkedVet } from './vetLinks';
 import { HEALTH_KINDS, HEALTH_LABEL, type ExamType, type HealthKind } from './sgq/labels';
 
@@ -89,12 +90,8 @@ export async function loadFichaTecnica(supabase: SupabaseClient, equineId: strin
     .map(kind => ({ kind, label: HEALTH_LABEL[kind], records: health.filter(h => h.kind === kind) }))
     .filter(g => g.records.length > 0);
 
-  const signed = async (path: string | null | undefined): Promise<string | null> => {
-    if (!path) return null;
-    if (path.startsWith('http')) return path;
-    const { data } = await supabase.storage.from('docs').createSignedUrl(path, 3_600);
-    return data?.signedUrl ?? null;
-  };
+  // Arquivos do veterinário: o link é gerado no servidor, depois da leitura do animal pelo RLS acima
+  const signed = (path: string | null | undefined) => signDocsPath(path, 3_600, supabase);
   const [resenhaUrl, photoUrl] = await Promise.all([signed(eq.resenha_url), signed(eq.portal_photo_url)]);
 
   return {

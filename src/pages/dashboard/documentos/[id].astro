@@ -15,6 +15,7 @@ import {
   type ExamGroup, type ExamState,
 } from '../../../lib/examStatus';
 import { loadEquineLinks } from '../../../lib/vetLinks';
+import { signDocsPath } from '../../../lib/supabaseAdmin';
 import VetLinksSection from '../../../components/dashboard/VetLinksSection.astro';
 import SignedDocsList from '../../../components/docs/SignedDocsList.astro';
 
@@ -83,11 +84,9 @@ const [examsRes, healthRes] = await Promise.all([
 const exams = (examsRes.data ?? []) as Exam[];
 const health = (healthRes.data ?? []) as HealthRecord[];
 
-async function signed(path: string | null): Promise<string | null> {
-  if (!path || path.startsWith('http')) return path;
-  const { data } = await supabase.storage.from('docs').createSignedUrl(path, 43_200);
-  return data?.signedUrl ?? null;
-}
+// Resenha e foto são arquivos do veterinário: o link sai do servidor, depois de o
+// RLS ter liberado este animal para o dono (a leitura direta do bucket é só da própria pasta)
+const signed = (path: string | null) => signDocsPath(path, 43_200, supabase);
 const isImage = (path: string | null) => !!path && /\.(png|jpe?g|webp)$/i.test(path.split('?')[0]);
 const [resenhoUrl, photoUrl] = await Promise.all([signed(equine.resenha_url), signed(equine.portal_photo_url ?? null)]);
 
