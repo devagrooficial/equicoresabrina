@@ -14,12 +14,6 @@ const supabase = createServerSupabaseClient(Astro.request, responseHeaders);
 const { data: { session } } = await supabase.auth.getSession();
 if (!session) return Astro.redirect('/login');
 
-// Anexos dos alertas/documentos dos equinos do dono
-const { data: alertDocs } = await supabase
-  .from('equine_alerts')
-  .select('id, attachment_url, attachment_name, last_done_at, due_date, equine:equinos(id, name, nickname), template:alert_templates(name, category)')
-  .not('attachment_url', 'is', null);
-
 // Equinos cadastrados por veterinários, compartilhados e associados ao CPF
 // do dono (cadeia proprietário ↔ equino via CPF — o RLS filtra), com os exames
 // para mostrar a situação sanitária de cada um.
@@ -69,33 +63,7 @@ const vetAnimals = (vetAnimalsRaw ?? []).map((a: any) => {
   };
 }).sort((a: any, b: any) => URGENCY[a.overall as ExamState | 'none'] - URGENCY[b.overall as ExamState | 'none']);
 
-// Resolve um path de storage ou URL legada (pública) para uma URL assinada.
-// Bucket "docs" é privado — links diretos não funcionam sem assinatura.
-async function toSignedUrl(pathOrUrl: string | null): Promise<string | null> {
-  if (!pathOrUrl) return null;
-  let storagePath = pathOrUrl;
-  if (pathOrUrl.startsWith('http')) {
-    const marker = '/object/public/docs/';
-    const idx = pathOrUrl.indexOf(marker);
-    if (idx === -1) return pathOrUrl;
-    storagePath = decodeURIComponent(pathOrUrl.slice(idx + marker.length));
-  }
-  const { data } = await supabase.storage.from('docs').createSignedUrl(storagePath, 43_200);
-  return data?.signedUrl ?? null;
-}
-
-const docs = await Promise.all((alertDocs ?? []).map(async (d: any) => ({
-  ...d,
-  signed_url: await toSignedUrl(d.attachment_url),
-})));
-
 const GREEN = 'hsl(168 83% 29%)';
-
-function fmtDate(d: string | null) {
-  if (!d) return null;
-  const [y, m, day] = d.slice(0, 10).split('-');
-  return `${day}/${m}/${y}`;
-}
 ---
 
 <Layout title="Documentos — Equicore">
@@ -106,7 +74,7 @@ function fmtDate(d: string | null) {
     <div>
       <h1 class="text-xl font-bold tracking-tight text-foreground">Documentos</h1>
       <p class="text-sm mt-0.5 text-muted-foreground">
-        Exames, laudos e anexos dos seus equinos
+        Exames e laudos dos seus equinos, compartilhados pelo seu veterinário
       </p>
     </div>
 
@@ -154,7 +122,7 @@ function fmtDate(d: string | null) {
       </section>
     )}
 
-    {docs.length === 0 && vetAnimals.length === 0 ? (
+    {vetAnimals.length === 0 && (
       <div class="rounded-2xl border bg-card p-12 flex flex-col items-center text-center gap-4"
            style="border-style: dashed;">
         <div class="w-16 h-16 rounded-2xl flex items-center justify-center"
@@ -167,54 +135,15 @@ function fmtDate(d: string | null) {
         <div>
           <p class="font-bold text-base text-foreground mb-1">Nenhum documento ainda</p>
           <p class="text-sm text-muted-foreground" style="max-width: 400px;">
-            Os arquivos anexados nos alertas de saúde (exames, laudos, comprovantes) aparecem aqui.
+            Quando o seu veterinário compartilhar os exames e laudos dos seus equinos, eles aparecem aqui.
           </p>
         </div>
-        <a href="/dashboard/alertas"
+        <a href="/dashboard/perfil"
            class="text-sm font-semibold px-4 py-2 rounded-lg text-white"
            style={`background: ${GREEN}; text-decoration: none;`}>
-          Ir para Alertas
+          Ver meu veterinário
         </a>
       </div>
-    ) : (
-      <>
-        {docs.length > 0 && (
-          <section aria-labelledby="anexos">
-          {vetAnimals.length > 0 && (
-            <h2 id="anexos" class="text-base font-bold tracking-tight text-foreground mb-3">Anexos dos seus alertas</h2>
-          )}
-          <div class="rounded-2xl border bg-card overflow-hidden">
-            {docs.map((d: any, i: number) => (
-              <div class="flex items-center gap-4 px-4 py-3"
-                   style={`border-bottom: ${i < docs.length - 1 ? '1px solid hsl(var(--border))' : 'none'};`}>
-                <div class="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0"
-                     style={`background: hsl(168 83% 29% / 0.08); color: ${GREEN};`}>
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/>
-                    <path d="M14 2v4a2 2 0 0 0 2 2h4"/>
-                  </svg>
-                </div>
-                <div class="flex-1 min-w-0">
-                  <p class="text-sm font-semibold text-foreground truncate">
-                    {d.template?.name ?? d.attachment_name ?? 'Documento'}
-                  </p>
-                  <p class="text-xs text-muted-foreground truncate">
-                    {d.equine?.nickname || d.equine?.name || 'Equino'}
-                    {d.template?.category ? ` · ${d.template.category}` : ''}
-                    {fmtDate(d.last_done_at) ? ` · realizado em ${fmtDate(d.last_done_at)}` : ''}
-                  </p>
-                </div>
-                <a href={d.signed_url ?? '#'} target="_blank" rel="noopener"
-                   class="text-xs font-semibold px-3 py-1.5 rounded-lg flex-shrink-0"
-                   style={`background: hsl(168 83% 29% / 0.08); color: ${GREEN}; text-decoration: none;`}>
-                  Abrir ↗
-                </a>
-              </div>
-            ))}
-          </div>
-          </section>
-        )}
-      </>
     )}
 
   </main>

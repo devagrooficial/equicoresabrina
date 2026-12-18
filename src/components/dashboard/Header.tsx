@@ -51,14 +51,14 @@ function Logo() {
           src="/images/logodark.png"
           alt="Equicore"
           className="block dark:hidden"
-          style={{ height: 32, width: 'auto', objectFit: 'contain' }}
+          style={{ height: 44, width: 'auto', objectFit: 'contain' }}
         />
         {/* logowhite.png: logo branca, aparece no Dark */}
         <img
           src="/images/logowhite.png"
           alt="Equicore"
           className="hidden dark:block"
-          style={{ height: 32, width: 'auto', objectFit: 'contain' }}
+          style={{ height: 44, width: 'auto', objectFit: 'contain' }}
         />
       </div>
     </a>
@@ -242,7 +242,8 @@ export default function Header({ currentPath }: { currentPath?: string }) {
         className="sticky top-0 z-50 w-full border-b border-[hsl(var(--border))] bg-[hsl(var(--background)/0.85)] backdrop-blur-md"
         style={{ borderColor: 'hsl(var(--border))' }}
       >
-        <div className="flex h-14 items-center px-4 lg:px-6">
+        {/* Mesma largura e respiro do conteúdo da home (max-w-7xl, px-4/md:px-8): a logo alinha com os cards */}
+        <div className="mx-auto flex h-16 w-full max-w-7xl items-center px-4 md:px-8">
 
           {/* ── Logo ── */}
           <Logo />
@@ -285,7 +286,7 @@ export default function Header({ currentPath }: { currentPath?: string }) {
           {/* ── Mobile Dropdown Menu ── */}
       {mobileMenuOpen && (
         <div
-          className="md:hidden fixed top-14 left-0 right-0 z-40 border-b border-[hsl(var(--border))] bg-[hsl(var(--background))] shadow-lg animate-in slide-in-from-top-2 duration-200"
+          className="md:hidden fixed top-16 left-0 right-0 z-40 border-b border-[hsl(var(--border))] bg-[hsl(var(--background))] shadow-lg animate-in slide-in-from-top-2 duration-200"
         >
           <nav className="flex flex-col gap-1 p-4">
             {NAV_LINKS.map((link) => (

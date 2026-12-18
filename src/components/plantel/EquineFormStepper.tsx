@@ -114,11 +114,13 @@ const STEPS = [
   { id: 1, label: 'Identificação', short: 'ID' },
   { id: 2, label: 'Registros', short: 'REG' },
   { id: 3, label: 'Atividade', short: 'ATIV' },
-  { id: 4, label: 'Nutrição', short: 'NUTR' },
-  { id: 5, label: 'Físico', short: 'FÍS' },
-  { id: 6, label: 'Genealogia', short: 'GEN' },
-  { id: 7, label: 'Revisão', short: 'REV' },
+  // A etapa Nutrição saiu em 17/12/2026; os dados já gravados são mantidos no salvar (o formulário carrega e devolve)
+  { id: 4, label: 'Físico', short: 'FÍS' },
+  { id: 5, label: 'Genealogia', short: 'GEN' },
+  { id: 6, label: 'Revisão', short: 'REV' },
 ];
+const LAST_STEP = STEPS.length;
+const GENEALOGY_STEP = 5;
 
 type FormData = {
   name: string; nickname: string; breed: string; breedOther: string;
@@ -353,44 +355,6 @@ function Step3({ f, set }: { f: FormData; set: (k: keyof FormData, v: any) => vo
               })
             }
           </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function Step4({ f, set }: { f: FormData; set: (k: keyof FormData, v: any) => void }) {
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
-        <Field label="Ração diária (kg)" helper="Quantidade de concentrado por dia">
-          <input type="number" step="0.1" min={0} max={50} value={f.dailyFeedKg} onChange={e => set('dailyFeedKg', e.target.value)} placeholder="Ex.: 6.0" style={inputStyle} />
-        </Field>
-        <Field label="Marca da ração">
-          <input type="text" value={f.feedBrand} onChange={e => set('feedBrand', e.target.value)} placeholder="Ex.: Nutrequi Performance" style={inputStyle} />
-        </Field>
-        <Field label="Feno (kg/dia)">
-          <input type="number" step="0.1" min={0} max={50} value={f.hayKgDay} onChange={e => set('hayKgDay', e.target.value)} placeholder="Ex.: 8.0" style={inputStyle} />
-        </Field>
-        <Field label="Tipo de feno">
-          <Select value={f.hayType} onChange={v => set('hayType', v)} options={[{ value: 'Tifton', label: 'Tifton' }, { value: 'Coast-Cross', label: 'Coast-Cross' }, { value: 'Bermuda', label: 'Bermuda' }, { value: 'Fenação', label: 'Fenação' }, { value: 'Capim-elefante', label: 'Capim-elefante' }, { value: 'Outro', label: 'Outro' }]} placeholder="Selecione" />
-        </Field>
-        <div style={{ gridColumn: '1 / -1' }}>
-          <Field label="Acesso à água">
-            <div style={{ display: 'flex', gap: 10 }}>
-              {[{ v: 'LIVRE', l: 'Livre acesso (ad libitum)' }, { v: 'CONTROLADO', l: 'Controlado' }].map(o => (
-                <label key={o.v} style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', padding: '0.5rem 1rem', borderRadius: '0.625rem', border: `1.5px solid ${f.waterAccess === o.v ? C.green : C.border}`, background: f.waterAccess === o.v ? C.greenLight : 'transparent', flex: 1, transition: 'all 0.15s' }}>
-                  <input type="radio" name="water" value={o.v} checked={f.waterAccess === o.v} onChange={() => set('waterAccess', o.v)} style={{ accentColor: C.green }} />
-                  <span style={{ fontSize: '0.8125rem', fontWeight: 500, color: C.fg }}>{o.l}</span>
-                </label>
-              ))}
-            </div>
-          </Field>
-        </div>
-        <div style={{ gridColumn: '1 / -1' }}>
-          <Field label="Suplementos" helper="Vitaminas, minerais, eletrólitos, etc.">
-            <textarea value={f.supplements} onChange={e => set('supplements', e.target.value)} placeholder="Ex.: Vitamina E 1000 UI/dia, Biotina 20 mg, Eletrólitos pós-treino" rows={3} style={{ ...inputStyle, resize: 'vertical' }} />
-          </Field>
         </div>
       </div>
     </div>
@@ -762,7 +726,7 @@ export default function EquineFormStepper({ initialData, equineId }: { initialDa
   }
 
   const isFirst = step === 1;
-  const isLast = step === 7;
+  const isLast = step === LAST_STEP;
 
   return (
     <div style={{ maxWidth: 680, margin: '0 auto' }}>
@@ -815,7 +779,7 @@ export default function EquineFormStepper({ initialData, equineId }: { initialDa
       <div style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: '1.25rem', padding: '1.75rem', marginBottom: '1.25rem' }}>
         <p style={{ fontSize: '0.6875rem', fontWeight: 700, letterSpacing: '0.12em', textTransform: 'uppercase', color: C.muted, marginBottom: '1.25rem' }}>
           ETAPA {step} — {STEPS[step - 1].label}
-          {step === 6 && <span style={{ marginLeft: 8, background: C.greenLight, color: C.green, padding: '2px 8px', borderRadius: 999, fontSize: '0.625rem', fontWeight: 700 }}>OPCIONAL</span>}
+          {step === GENEALOGY_STEP && <span style={{ marginLeft: 8, background: C.greenLight, color: C.green, padding: '2px 8px', borderRadius: 999, fontSize: '0.625rem', fontWeight: 700 }}>OPCIONAL</span>}
         </p>
         {step === 1 && (
           <>
@@ -833,10 +797,9 @@ export default function EquineFormStepper({ initialData, equineId }: { initialDa
         )}
         {step === 2 && <Step2 f={form} set={setField} />}
         {step === 3 && <Step3 f={form} set={setField} />}
-        {step === 4 && <Step4 f={form} set={setField} />}
-        {step === 5 && <Step5 f={form} set={setField} />}
-        {step === 6 && <Step6 f={form} set={setField} />}
-        {step === 7 && <Step7 f={form} />}
+        {step === 4 && <Step5 f={form} set={setField} />}
+        {step === 5 && <Step6 f={form} set={setField} />}
+        {step === 6 && <Step7 f={form} />}
       </div>
 
       {/* Erros de validação / save */}
@@ -871,14 +834,14 @@ export default function EquineFormStepper({ initialData, equineId }: { initialDa
           </button>
         ) : (
           <div style={{ display: 'flex', gap: 8 }}>
-                {step === 6 && (
-              <button type="button" onClick={() => setStep(7)} style={{ padding: '0.6875rem 1rem', borderRadius: '0.625rem', background: 'transparent', color: C.muted, fontWeight: 500, fontSize: '0.875rem', border: `1px solid ${C.border}`, cursor: 'pointer' }}>
+                {step === GENEALOGY_STEP && (
+              <button type="button" onClick={() => setStep(LAST_STEP)} style={{ padding: '0.6875rem 1rem', borderRadius: '0.625rem', background: 'transparent', color: C.muted, fontWeight: 500, fontSize: '0.875rem', border: `1px solid ${C.border}`, cursor: 'pointer' }}>
                 Pular
               </button>
             )}
             <button
               type="button"
-              onClick={() => setStep(s => Math.min(7, s + 1))}
+              onClick={() => setStep(s => Math.min(LAST_STEP, s + 1))}
               style={{ padding: '0.6875rem 1.5rem', borderRadius: '0.625rem', background: C.green, color: '#fff', fontWeight: 600, fontSize: '0.875rem', border: 'none', cursor: 'pointer' }}
             >
               Próximo →

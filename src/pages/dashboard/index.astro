@@ -125,6 +125,23 @@ if (topCritical) {
     : d < 0 ? `${nome} vencido há ${Math.abs(d)} dia${Math.abs(d) !== 1 ? 's' : ''}`
     : `${nome} vence em ${d} dia${d !== 1 ? 's' : ''}`;
 }
+// KPI "Exames em dia": AIE (anemia) e mormo válidos — com data e ainda não vencidos
+const EXAMES_OBRIGATORIOS = { aie: 'Exame de AIE', mormo: 'Exame de Mormo' } as const;
+function exameValido(a: any): boolean {
+  if (!a || a.status_override === 'NAO_POSSUI' || !a.due_date) return false;
+  return (calculateAlertStatus(a.due_date).daysRemaining ?? -1) >= 0;
+}
+const exameDe = (equineId: string, nome: string) =>
+  alertRows.find((a: any) => a.equine_id === equineId && a.template?.name === nome);
+let kpiAieOk = 0, kpiMormoOk = 0, kpiExamesEmDia = 0;
+for (const e of equinos) {
+  const aie = exameValido(exameDe(e.id, EXAMES_OBRIGATORIOS.aie));
+  const mormo = exameValido(exameDe(e.id, EXAMES_OBRIGATORIOS.mormo));
+  if (aie) kpiAieOk++;
+  if (mormo) kpiMormoOk++;
+  if (aie && mormo) kpiExamesEmDia++;
+}
+
 const atencaoSubtitle = kpiAtencao > 0 ? 'Requer ação nos próximos dias' : 'Nenhum item em atenção';
 ---
 
@@ -177,13 +194,13 @@ const atencaoSubtitle = kpiAtencao > 0 ? 'Requer ação nos próximos dias' : 'N
           <p class="text-[11px] md:text-xs" style="color: hsl(var(--muted-foreground));">Cadastrados no sistema</p>
         </div>
 
-        <!-- KPI: Saúde em Dia -->
+        <!-- KPI: Exames em Dia (AIE e mormo) -->
         <div class="rounded-2xl border bg-card p-3 md:p-5 flex flex-col gap-2 md:gap-3 transition-all duration-200 hover:shadow-md hover:-translate-y-px"
              style="border-color: hsl(142 71% 45% / 0.3); background: hsl(142 71% 45% / 0.04);">
           <div class="flex items-center justify-between">
             <span class="text-[10px] md:text-xs font-semibold tracking-widest uppercase leading-tight"
                   style="color: hsl(142 71% 35%);">
-              Saúde em Dia
+              Exames em Dia
             </span>
             <div class="w-7 h-7 md:w-8 md:h-8 rounded-xl flex items-center justify-center flex-shrink-0"
                  style="background: hsl(142 71% 45% / 0.12);">
@@ -194,13 +211,13 @@ const atencaoSubtitle = kpiAtencao > 0 ? 'Requer ação nos próximos dias' : 'N
             </div>
           </div>
           <div class="flex items-end gap-1.5">
-            <span class="text-3xl md:text-4xl font-black tracking-tight" style="color: hsl(142 71% 35%);">{kpiEmDia}</span>
-            <span class="text-xs md:text-sm pb-0.5 flex items-center gap-0.5" style="color: hsl(142 71% 35%);">
-              <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"/></svg>
-              em ordem
-            </span>
+            <span class="text-3xl md:text-4xl font-black tracking-tight" style="color: hsl(142 71% 35%);">{kpiExamesEmDia}</span>
+            <span class="text-xs md:text-sm pb-0.5" style="color: hsl(142 71% 35%);">de {equinos.length} {equinos.length === 1 ? 'equino' : 'equinos'}</span>
           </div>
-          <p class="text-[11px] md:text-xs" style="color: hsl(142 71% 40%);">Documentação e vacinas OK</p>
+          <div class="flex flex-wrap gap-1.5">
+            <span class="text-[10px] md:text-[11px] font-semibold px-2 py-0.5 rounded-full" style="background: hsl(142 71% 45% / 0.12); color: hsl(142 71% 30%);">Anemia (AIE) {kpiAieOk}/{equinos.length}</span>
+            <span class="text-[10px] md:text-[11px] font-semibold px-2 py-0.5 rounded-full" style="background: hsl(142 71% 45% / 0.12); color: hsl(142 71% 30%);">Mormo {kpiMormoOk}/{equinos.length}</span>
+          </div>
         </div>
 
         <!-- KPI: Atenção -->

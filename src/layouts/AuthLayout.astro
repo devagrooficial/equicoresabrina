@@ -3,8 +3,14 @@ import '../styles/global.css';
 
 interface Props {
   title?: string;
+  /** Mostra a capa lateral com o cavalo (telas grandes). */
+  cover?: boolean;
 }
-const { title = 'EquiCore' } = Astro.props;
+const { title = 'EquiCore', cover = false } = Astro.props;
+
+// Foto da capa: salve em /public/images/ e ponha o caminho aqui (ex.: '/images/login-capa.jpg').
+// Sem foto, a capa fica com o degradê verde da marca.
+const COVER_IMAGE: string | null = null;
 ---
 
 <!doctype html>
@@ -24,8 +30,42 @@ const { title = 'EquiCore' } = Astro.props;
       })();
     </script>
   </head>
-  <body class="min-h-screen antialiased flex items-center justify-center p-4"
+  <body class={cover
+          ? 'min-h-screen antialiased lg:grid lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]'
+          : 'min-h-screen antialiased flex items-center justify-center p-4'}
         style="background: hsl(var(--background)); color: hsl(var(--foreground));">
-    <slot />
+    {cover ? (
+      <>
+        <aside class="auth-cover relative hidden lg:flex flex-col justify-between overflow-hidden p-12 text-white"
+               style={COVER_IMAGE ? `--cover-img: url('${COVER_IMAGE}');` : undefined}
+               aria-hidden="true">
+          <img src="/images/logowhite.png" alt="" class="relative z-10 h-16 w-auto self-start" />
+          <div class="relative z-10 max-w-md">
+            <p class="text-3xl font-extrabold leading-tight tracking-tight">
+              A saúde e a documentação do seu plantel, sempre em dia.
+            </p>
+            <p class="mt-4 text-base text-white/80">
+              Exames de anemia e mormo, vacinas, manejo e laudos do veterinário num só lugar.
+            </p>
+          </div>
+          <p class="relative z-10 text-xs text-white/60">© {new Date().getFullYear()} EquiCore</p>
+        </aside>
+        <main class="flex min-h-screen items-center justify-center p-4 sm:p-8">
+          <slot />
+        </main>
+      </>
+    ) : (
+      <slot />
+    )}
   </body>
 </html>
+
+<style>
+  .auth-cover {
+    --cover-img: none; /* a foto, quando houver, vem no style do <aside> */
+    background:
+      linear-gradient(160deg, hsl(168 83% 18% / 0.55) 0%, hsl(168 83% 10% / 0.85) 70%, hsl(168 60% 6% / 0.95) 100%),
+      var(--cover-img) center / cover no-repeat,
+      linear-gradient(160deg, hsl(168 83% 29%) 0%, hsl(168 83% 14%) 100%);
+  }
+</style>

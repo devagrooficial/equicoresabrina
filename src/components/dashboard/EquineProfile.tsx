@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { createClient, resolveDocUrl } from '../../lib/supabase';
 import { calculateAlertStatus, type AlertStatusKey } from '../../lib/alertStatus';
-type Tab = 'overview' | 'health' | 'documents';
+type Tab = 'overview' | 'health';
 
 export interface EquineAlert {
   id: string;
@@ -400,35 +400,13 @@ function OwnershipCard({ equine }: { equine: EquineProfileData }) {
   );
 }
 
-function NutritionTab({ equine }: { equine: EquineProfileData }) {
-  const items = [
-    equine.feedKgDay ? { icon: ICONS.wheat, label: 'Ração diária', value: `${equine.feedKgDay} kg/dia${equine.feedBrand ? ` — ${equine.feedBrand}` : ''}` } : null,
-    equine.hayKgDay ? { icon: ICONS.leaf, label: 'Feno', value: `${equine.hayKgDay} kg/dia${equine.hayType ? ` — ${equine.hayType}` : ''}` } : null,
-    equine.waterAccess ? { icon: ICONS.drop, label: 'Água', value: equine.waterAccess === 'LIVRE' ? 'Livre acesso (ad libitum)' : 'Controlado' } : null,
-    equine.supplements ? { icon: ICONS.tag, label: 'Suplemento', value: equine.supplements } : null,
-  ].filter(Boolean) as { icon: string; label: string; value: string }[];
-
+// Visão geral: propriedade, dados físicos e genealogia (a área de nutrição saiu em 17/12/2026; os dados seguem no banco)
+function OverviewTab({ equine }: { equine: EquineProfileData }) {
   const hasPhysical = equine.weightKg || equine.heightCm || equine.bcs;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <OwnershipCard equine={equine} />
-      {items.length > 0 && (
-        <div style={s.card}>
-          <SectionLabel label="Nutrição" />
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 24px' }}>
-            {items.map(({ icon, label: lbl, value }) => (
-              <div key={lbl} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 0', borderBottom: `1px solid ${C.border}` }}>
-                <span style={{ color: C.green, flexShrink: 0 }}><Svg d={icon} size={14} /></span>
-                <div>
-                  <p style={{ fontSize: 11, color: C.muted, fontWeight: 600 }}>{lbl}</p>
-                  <p style={{ fontSize: 13, color: C.fg, fontWeight: 500, marginTop: 1 }}>{value}</p>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
       {hasPhysical && (
         <div style={s.card}>
           <SectionLabel label="Dados Físicos" />
@@ -439,9 +417,9 @@ function NutritionTab({ equine }: { equine: EquineProfileData }) {
           </div>
         </div>
       )}
-      {items.length === 0 && !hasPhysical && (
+      {!hasPhysical && (
         <div style={{ ...s.card, textAlign: 'center', color: C.muted, fontSize: 13 }}>
-          <p>Nenhum dado de nutrição ou físico cadastrado.</p>
+          <p>Nenhum dado físico cadastrado.</p>
           <a href={`/dashboard/plantel/editar/${equine.id}`} style={{ color: C.green, fontWeight: 600, textDecoration: 'none', fontSize: 13 }}>Adicionar dados →</a>
         </div>
       )}
@@ -475,6 +453,9 @@ function EditHealthButton({ equineId, label = 'Editar saúde e documentos' }: { 
 function HealthTab({ alerts, equineId }: { alerts: EquineAlert[]; equineId: string }) {
   const vaccines = alerts.filter(a => a.category === 'Vacina');
   const procedures = alerts.filter(a => a.category === 'Procedimento');
+  // AIE, mormo e resenha (antes na aba Documentos, que saiu em 17/12/2026)
+  const docs = alerts.filter(a => a.category === 'Documento');
+  const hasExpiring = docs.some(d => !d.notOwned && !isPermanent(d) && d.dueDate && ['VENCIDA', 'CRITICO', 'URGENTE', 'ATENCAO'].includes(calculateAlertStatus(d.dueDate).key));
 
   function row(a: EquineAlert) {
     const isOk = !a.notOwned && a.dueDate && calculateAlertStatus(a.dueDate).key === 'PENDENTE';
@@ -497,7 +478,22 @@ function HealthTab({ alerts, equineId }: { alerts: EquineAlert[]; equineId: stri
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <EditHealthButton equineId={equineId} label="Editar vacinas e procedimentos" />
+      <EditHealthButton equineId={equineId} label="Editar saúde, exames e manejo" />
+      {hasExpiring && (
+        <div style={{ display: 'flex', gap: 10, padding: '12px 14px', borderRadius: '0.75rem', border: `1px solid hsl(0 84.2% 55% / 0.25)`, background: C.redLight }}>
+          <span style={{ color: C.red, marginTop: 1 }}><Svg d={ICONS.warn} size={14} /></span>
+          <div>
+            <p style={{ fontSize: 13, fontWeight: 700, color: C.redText }}>Exames obrigatórios com vencimento próximo</p>
+            <p style={{ fontSize: 11, color: C.red, marginTop: 2 }}>Mormo e AIE têm validade de 60 dias. Renove antes do prazo para evitar impedimentos.</p>
+          </div>
+        </div>
+      )}
+      {docs.length > 0 && (
+        <div style={s.card}>
+          <SectionLabel label="Exames e documentos" />
+          {docs.map(row)}
+        </div>
+      )}
       <div className="eq-health-grid">
         <div style={s.card}>
           <SectionLabel label="Vacinas" />
@@ -512,57 +508,6 @@ function HealthTab({ alerts, equineId }: { alerts: EquineAlert[]; equineId: stri
             : procedures.map(row)}
         </div>
       </div>
-    </div>
-  );
-}
-
-function DocumentsTab({ alerts, equineId }: { alerts: EquineAlert[]; equineId: string }) {
-  const docs = alerts.filter(a => a.category === 'Documento');
-  // Algum documento vencendo/vencido?
-  const hasExpiring = docs.some(d => !d.notOwned && d.dueDate && ['VENCIDA', 'CRITICO', 'URGENTE', 'ATENCAO'].includes(calculateAlertStatus(d.dueDate).key));
-
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-      <EditHealthButton equineId={equineId} label="Editar exames e documentos" />
-      {hasExpiring && (
-        <div style={{ display: 'flex', gap: 10, padding: '12px 14px', borderRadius: '0.75rem', border: `1px solid hsl(0 84.2% 55% / 0.25)`, background: C.redLight }}>
-          <span style={{ color: C.red, marginTop: 1 }}><Svg d={ICONS.warn} size={14} /></span>
-          <div>
-            <p style={{ fontSize: 13, fontWeight: 700, color: C.redText }}>Exames Obrigatórios com vencimento próximo</p>
-            <p style={{ fontSize: 11, color: C.red, marginTop: 2 }}>Mormo e AIE têm validade de 60 dias. Renove antes do prazo para evitar impedimentos.</p>
-          </div>
-        </div>
-      )}
-      {docs.length === 0 ? (
-        <div style={{ ...s.card, textAlign: 'center', color: C.muted, fontSize: 13 }}>
-          <p>Nenhum documento cadastrado.</p>
-        </div>
-      ) : docs.map(doc => {
-        // Permanentes nunca ficam urgentes/vencidos; cíclicos seguem a data
-        const st = !doc.notOwned && !isPermanent(doc) && doc.dueDate ? calculateAlertStatus(doc.dueDate).key : null;
-        const badgeStatus = doc.notOwned ? 'muted' : st ? alertBadgeStatus(st) : 'pending';
-        const isUrgent = badgeStatus === 'urgent';
-        const isWarning = badgeStatus === 'warning';
-        return (
-          <div key={doc.id} style={{ ...s.card, display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12,
-            borderColor: isUrgent ? 'hsl(0 84.2% 55% / 0.3)' : isWarning ? 'hsl(38 92% 50% / 0.3)' : C.border,
-            background: isUrgent ? C.redLight : isWarning ? C.amberLight : C.card,
-          }}>
-            <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
-              <span style={{ color: isUrgent ? C.red : isWarning ? C.amber : C.green, marginTop: 2 }}><Svg d={ICONS.file} size={14} /></span>
-              <div>
-                <p style={{ fontSize: 13, fontWeight: 700, color: C.fg }}>{doc.name}</p>
-                {doc.description && <p style={{ fontSize: 11, color: C.muted, marginTop: 2 }}>{doc.description}</p>}
-                <p style={{ fontSize: 11, marginTop: 4, fontWeight: 600, color: isUrgent ? C.redText : isWarning ? C.amberText : C.muted }}>
-                  {alertDueText(doc)}
-                </p>
-                <AttachmentLink alert={doc} />
-              </div>
-            </div>
-            <AlertStatusBadge alert={doc} />
-          </div>
-        );
-      })}
     </div>
   );
 }
@@ -608,7 +553,6 @@ export const EquineProfile = ({ equine, alerts = [] }: { equine: EquineProfileDa
   const tabs: { id: Tab; label: string }[] = [
     { id: 'overview', label: 'Visão Geral' },
     { id: 'health', label: 'Saúde e Manejo' },
-    { id: 'documents', label: 'Documentos' },
   ];
 
   async function handleDelete() {
@@ -739,9 +683,8 @@ export const EquineProfile = ({ equine, alerts = [] }: { equine: EquineProfileDa
             );
           })}
         </div>
-        {tab === 'overview' && <NutritionTab equine={equine} />}
+        {tab === 'overview' && <OverviewTab equine={equine} />}
         {tab === 'health' && <HealthTab alerts={alerts} equineId={equine.id} />}
-        {tab === 'documents' && <DocumentsTab alerts={alerts} equineId={equine.id} />}
       </div>
 
       {/* Modal de exclusão */}

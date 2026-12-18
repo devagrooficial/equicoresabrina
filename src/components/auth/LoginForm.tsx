@@ -166,11 +166,12 @@ export default function LoginForm() {
 
   return (
     <div style={{ width: '100%', maxWidth: 400 }}>
-      <div style={{ textAlign: 'center', marginBottom: '2rem' }}>
+      {/* Em tela grande a logo já está na capa lateral (AuthLayout cover) */}
+      <div className="lg:hidden" style={{ textAlign: 'center', marginBottom: '2rem' }}>
         <img
           src={isDark ? '/images/logowhite.png' : '/images/logodark.png'}
           alt="EquiCore"
-          style={{ height: 36, margin: '0 auto', display: 'block' }}
+          style={{ height: 64, margin: '0 auto', display: 'block' }}
           onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }}
         />
       </div>
