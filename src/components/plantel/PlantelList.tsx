@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect } from 'react';
 import { createClient } from '../../lib/supabase';
-import { computeEquineHealth, type EquineAlertLike } from '../../lib/alertStatus';
+import { computePlantelHealth, DIAS_ATENCAO_PLANTEL, type EquineAlertLike, type PlantelHealthStatus } from '../../lib/alertStatus';
 
 const C = {
   green: 'hsl(168 83% 29%)',
@@ -18,7 +18,8 @@ const C = {
   redLight: 'hsl(0 84.2% 55% / 0.08)',
 };
 
-type EquineStatus = 'healthy' | 'attention' | 'urgent' | 'critical';
+// Regra do plantel (17/12/2026): Saúde em dia / Atenção / Pendente — ver computePlantelHealth
+type EquineStatus = PlantelHealthStatus;
 
 interface EquineData {
   id: string;
@@ -30,7 +31,8 @@ interface EquineData {
   age: string;
   status: EquineStatus;
   statusLabel: string;
-  alertsCount: number;
+  attentionCount: number;
+  pendingCount: number;
   purpose: string[];
   registration: string;
   property: string;
@@ -74,8 +76,8 @@ function calcAge(birthDate: string | null, estimatedAge: number | null): string 
 
 function dbToEquineData(row: any, alerts: EquineAlertLike[]): EquineData {
   const reg = [row.reg_abqm, row.reg_abccm, row.reg_abpsi, row.reg_abccc, row.reg_other].find(Boolean) ?? '';
-  const statusLabels: Record<EquineStatus, string> = { healthy: 'Saúde em dia', attention: 'Atenção', urgent: 'Urgente', critical: 'Crítico' };
-  const { status, alertsCount } = computeEquineHealth(alerts);
+  const statusLabels: Record<EquineStatus, string> = { healthy: 'Saúde em dia', attention: 'Atenção', pending: 'Pendente' };
+  const { status, attentionCount, pendingCount } = computePlantelHealth(alerts);
   return {
     id: row.id,
     name: row.name,
@@ -86,7 +88,8 @@ function dbToEquineData(row: any, alerts: EquineAlertLike[]): EquineData {
     age: calcAge(row.birth_date, row.estimated_age),
     status,
     statusLabel: statusLabels[status],
-    alertsCount,
+    attentionCount,
+    pendingCount,
     purpose: (row.purpose ?? []).map((p: string) => PURPOSE_LABEL[p] ?? p),
     registration: reg,
     property: row.stable ?? '',
@@ -104,8 +107,7 @@ function statusCfg(status: EquineStatus) {
   switch (status) {
     case 'healthy': return { bg: 'hsl(142 71% 45% / 0.12)', text: 'hsl(142 71% 28%)', dot: 'hsl(142 71% 45%)' };
     case 'attention': return { bg: C.amberLight, text: C.amberText, dot: C.amber };
-    case 'urgent': return { bg: 'hsl(340 82% 52% / 0.1)', text: 'hsl(340 82% 32%)', dot: 'hsl(340 82% 52%)' };
-    case 'critical': return { bg: C.redLight, text: C.redText, dot: C.red };
+    case 'pending': return { bg: 'hsl(var(--muted))', text: C.muted, dot: C.muted };
   }
 }
 
@@ -125,14 +127,13 @@ function AlertBell() {
   return <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>;
 }
 
-type FilterKey = 'all' | 'healthy' | 'attention' | 'urgent' | 'critical';
+type FilterKey = 'all' | EquineStatus;
 
 const FILTERS: { key: FilterKey; label: string }[] = [
   { key: 'all', label: 'Todos' },
   { key: 'healthy', label: 'Saúde em Dia' },
   { key: 'attention', label: 'Atenção' },
-  { key: 'urgent', label: 'Urgente' },
-  { key: 'critical', label: 'Crítico' },
+  { key: 'pending', label: 'Pendente' },
 ];
 
 export default function PlantelList() {
@@ -176,8 +177,7 @@ export default function PlantelList() {
     all: equines.length,
     healthy: equines.filter(e => e.status === 'healthy').length,
     attention: equines.filter(e => e.status === 'attention').length,
-    urgent: equines.filter(e => e.status === 'urgent').length,
-    critical: equines.filter(e => e.status === 'critical').length,
+    pending: equines.filter(e => e.status === 'pending').length,
   }), [equines]);
 
   return (
@@ -195,7 +195,7 @@ export default function PlantelList() {
         <div>
           <h1 style={{ fontSize: '1.25rem', fontWeight: 800, color: C.fg, letterSpacing: '-0.02em' }}>Plantel</h1>
           <p style={{ fontSize: '0.8125rem', color: C.muted, marginTop: 2 }}>
-            {loadingData ? 'Carregando…' : `${counts.all} equinos cadastrados · ${counts.critical + counts.urgent} requerem atenção`}
+            {loadingData ? 'Carregando…' : `${counts.all} equinos cadastrados · ${counts.attention} em atenção`}
           </p>
         </div>
         <a
@@ -213,10 +213,9 @@ export default function PlantelList() {
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: '1.25rem' }}>
         {[
           { label: 'Total', value: counts.all, color: C.fg, bg: 'hsl(var(--muted))' },
-          { label: 'Saudáveis', value: counts.healthy, color: 'hsl(142 71% 28%)', bg: 'hsl(142 71% 45% / 0.12)' },
+          { label: 'Saúde em dia', value: counts.healthy, color: 'hsl(142 71% 28%)', bg: 'hsl(142 71% 45% / 0.12)' },
           { label: 'Atenção', value: counts.attention, color: C.amberText, bg: C.amberLight },
-          { label: 'Urgente', value: counts.urgent, color: 'hsl(340 82% 32%)', bg: 'hsl(340 82% 52% / 0.1)' },
-          { label: 'Crítico', value: counts.critical, color: C.redText, bg: C.redLight },
+          { label: 'Pendente', value: counts.pending, color: C.fg, bg: 'hsl(var(--muted))' },
         ].map((p) => (
           <span key={p.label} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '4px 12px', borderRadius: 999, background: p.bg, fontSize: '0.75rem', fontWeight: 700 }}>
             <span style={{ color: p.color }}>{p.value}</span>
@@ -321,11 +320,15 @@ export default function PlantelList() {
                     <span style={{ width: 6, height: 6, borderRadius: '50%', background: sc.dot, flexShrink: 0 }} />
                     {equine.statusLabel.toUpperCase()}
                   </span>
-                  {equine.alertsCount > 0 && (
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: '0.6875rem', color: C.muted }}>
-                      <AlertBell /> {equine.alertsCount} alerta{equine.alertsCount > 1 ? 's' : ''}
+                  {equine.attentionCount > 0 ? (
+                    <span title={`Vencendo em até ${DIAS_ATENCAO_PLANTEL} dias ou vencido`} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: '0.6875rem', color: C.muted }}>
+                      <AlertBell /> {equine.attentionCount} {equine.attentionCount > 1 ? 'itens vencendo' : 'item vencendo'}
                     </span>
-                  )}
+                  ) : equine.pendingCount > 0 ? (
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: '0.6875rem', color: C.muted }}>
+                      {equine.pendingCount} {equine.pendingCount > 1 ? 'itens a preencher' : 'item a preencher'}
+                    </span>
+                  ) : null}
                 </div>
 
                 <span className="card-arrow" style={{ color: C.muted, flexShrink: 0 }}>

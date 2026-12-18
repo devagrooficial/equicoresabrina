@@ -8,7 +8,7 @@ import type { Alert } from '../../components/dashboard/CriticalAlerts.tsx';
 import { EquineCard } from '../../components/dashboard/EquineCard.tsx';
 import type { Equine } from '../../components/dashboard/EquineCard.tsx';
 import { createServerSupabaseClient } from '../../lib/supabase';
-import { calculateAlertStatus } from '../../lib/alertStatus';
+import { calculateAlertStatus, isAlertaExame } from '../../lib/alertStatus';
 
 const responseHeaders = new Headers();
 const supabase = createServerSupabaseClient(Astro.request, responseHeaders);
@@ -24,7 +24,8 @@ const { data: alertRaw } = await supabase
   .select('id, equine_id, due_date, status_override, resolved_at, template:alert_templates(name, category, periodicity_months)');
 
 const equinos = equinosRaw ?? [];
-const alertRows = alertRaw ?? [];
+// Alertas do dono: só anemia (AIE) e mormo (17/12/2026); vacinas e manejo ficam na ficha do animal
+const alertRows = (alertRaw ?? []).filter((a: any) => isAlertaExame(a.template?.name));
 
 const BREED_LABEL: Record<string, string> = {
   QUARTO_DE_MILHA: 'Quarto de Milha', MANGALARGA_MARCHADOR: 'Mangalarga Marchador',

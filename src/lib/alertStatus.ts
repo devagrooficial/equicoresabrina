@@ -101,3 +101,38 @@ export function addMonths(isoDate: string, months: number): string {
   const dd = String(date.getDate()).padStart(2, '0');
   return `${yyyy}-${mm}-${dd}`;
 }
+
+// ─── Plantel: "Saúde em dia" (regra de 17/12/2026) ────────────────────────────
+
+/** Até quantos dias antes do vencimento um item de saúde e manejo entra em "Atenção". */
+export const DIAS_ATENCAO_PLANTEL = 15;
+
+export type PlantelHealthStatus = 'healthy' | 'attention' | 'pending';
+
+/**
+ * Situação de saúde do equino no Plantel — vale só para a lista do plantel:
+ * - todos os itens de saúde e manejo preenchidos (e nenhum vencendo) → "Saúde em dia";
+ * - algum item vencendo em até DIAS_ATENCAO_PLANTEL dias ou já vencido → "Atenção";
+ * - algum item sem preenchimento (sem data; documento permanente não confirmado) → "Pendente".
+ * "Não possui" conta como preenchido. Atenção tem prioridade sobre Pendente.
+ */
+export function computePlantelHealth(alerts: EquineAlertLike[]): { status: PlantelHealthStatus; attentionCount: number; pendingCount: number } {
+  let attentionCount = 0, pendingCount = 0;
+  for (const a of alerts) {
+    if (a.status_override === 'NAO_POSSUI') continue;
+    if (a.template?.periodicity_months == null) { if (!a.resolved_at) pendingCount++; continue; }
+    if (!a.due_date) { pendingCount++; continue; }
+    const days = calculateAlertStatus(a.due_date).daysRemaining ?? 0;
+    if (days <= DIAS_ATENCAO_PLANTEL) attentionCount++;
+  }
+  const status: PlantelHealthStatus = attentionCount > 0 ? 'attention' : pendingCount > 0 ? 'pending' : 'healthy';
+  return { status, attentionCount, pendingCount };
+}
+
+// ─── Alertas do dono: só anemia (AIE) e mormo (17/12/2026) ────────────────────
+
+/** Itens que viram alerta para o dono (página Alertas e home). O resto fica em "Saúde e Manejo" da ficha. */
+export const ALERTA_EXAMES = ['Exame de AIE', 'Exame de Mormo'] as const;
+export function isAlertaExame(templateName: string | null | undefined): boolean {
+  return (ALERTA_EXAMES as readonly string[]).includes(String(templateName ?? ''));
+}

@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect } from 'react';
 import { createClient } from '../../lib/supabase';
-import { calculateAlertStatus, type AlertStatusKey } from '../../lib/alertStatus';
+import { calculateAlertStatus, isAlertaExame, type AlertStatusKey } from '../../lib/alertStatus';
 
 const C = {
   green: 'hsl(168 83% 29%)',
@@ -54,7 +54,6 @@ const FILTERS: { key: Filter; label: string }[] = [
 const ACTIVE_BUCKETS: Bucket[] = ['vencida', 'critico', 'urgente', 'atencao', 'pendente'];
 
 // Exames/vacinas mais críticos — ganham card de destaque próprio, separado da lista geral
-const HIGHLIGHT_NAMES = ['Exame de AIE', 'Exame de Mormo', 'Vacina de Influenza'];
 
 // Classifica um alerta pelo status REAL (derivado da data), não por resolved_at
 function bucketOf(a: AlertRow): Bucket {
@@ -187,7 +186,8 @@ export default function AlertasPage() {
       .from('equine_alerts')
       .select('id, due_date, resolved_at, status_override, equine:equinos(id, name, nickname), template:alert_templates(name, category, description, periodicity_months)')
       .then(({ data }) => {
-        const rows: AlertRow[] = (data ?? []).map((a: any) => ({
+        // Alertas do dono: só anemia (AIE) e mormo; vacinas e manejo ficam na ficha do animal
+        const rows: AlertRow[] = (data ?? []).filter((a: any) => isAlertaExame(a.template?.name)).map((a: any) => ({
           id: a.id,
           equineId: a.equine?.id ?? '',
           equine: a.equine?.nickname || a.equine?.name || 'Equino',
@@ -204,9 +204,7 @@ export default function AlertasPage() {
       });
   }, []);
 
-  // Itens de destaque (AIE, Mormo, Influenza) ganham card próprio; saem da lista/contadores gerais
-  const highlightAlerts = useMemo(() => alerts.filter(a => HIGHLIGHT_NAMES.includes(a.title)), [alerts]);
-  const otherAlerts     = useMemo(() => alerts.filter(a => !HIGHLIGHT_NAMES.includes(a.title)), [alerts]);
+  const otherAlerts = alerts;
 
   // Classifica cada alerta pelo status REAL
   const buckets = useMemo(() => new Map(otherAlerts.map(a => [a.id, bucketOf(a)])), [otherAlerts]);
@@ -255,29 +253,9 @@ export default function AlertasPage() {
       <div style={{ marginBottom: '1.5rem' }}>
         <h1 style={{ fontSize: '1.25rem', fontWeight: 800, color: C.fg, letterSpacing: '-0.02em' }}>Alertas</h1>
         <p style={{ fontSize: '0.8125rem', color: C.muted, marginTop: 2 }}>
-          {loading ? 'Carregando…' : `${counts.all} alertas ativos · ${counts.vencida} vencidas · ${counts.critico} críticos`}
+          {loading ? 'Carregando…' : `Exames de anemia (AIE) e mormo · ${counts.all} alertas ativos · ${counts.vencida} vencidos`}
         </p>
       </div>
-
-      {/* Card de destaque — exames mais críticos (AIE, Mormo, Influenza) */}
-      {!loading && highlightAlerts.length > 0 && (
-        <div style={{
-          marginBottom: '1.5rem', padding: '1.125rem', borderRadius: '1rem',
-          background: C.redLight, border: `1.5px solid ${C.red}55`,
-        }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
-            <span style={{ width: 8, height: 8, borderRadius: '50%', background: C.red }} />
-            <p style={{ fontSize: '0.8125rem', fontWeight: 800, color: C.redText, letterSpacing: '0.02em' }}>
-              Exames Críticos — AIE, Mormo e Influenza
-            </p>
-          </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            {highlightAlerts.map(alert => (
-              <AlertCard key={alert.id} alert={alert} bucket={bucketOf(alert)} onAction={handleAction} />
-            ))}
-          </div>
-        </div>
-      )}
 
       {/* Summary cards */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))', gap: 10, marginBottom: '1.5rem' }}>

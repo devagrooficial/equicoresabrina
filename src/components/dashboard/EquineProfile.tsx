@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { createClient, resolveDocUrl } from '../../lib/supabase';
 import { calculateAlertStatus, type AlertStatusKey } from '../../lib/alertStatus';
 type Tab = 'overview' | 'health';
@@ -83,6 +83,8 @@ export interface EquineProfileData {
   registration: string;
   healthStatus: string;
   coverPhotoUrl?: string | null;
+  /** Enquadramento da capa ("X% Y%"); null = centro */
+  coverPosition?: string | null;
   // Nutrição
   feedKgDay?: number | null;
   feedBrand?: string | null;
@@ -521,6 +523,44 @@ export const EquineProfile = ({ equine, alerts = [] }: { equine: EquineProfileDa
   const [coverUrl, setCoverUrl] = useState<string | null>(null);
   const [coverUploading, setCoverUploading] = useState(false);
   const [coverError, setCoverError] = useState<string | null>(null);
+  // Enquadramento da capa: o dono arrasta a foto e salva a posição ("X% Y%")
+  const [coverPos, setCoverPos] = useState<string>(equine.coverPosition || '50% 50%');
+  const [adjusting, setAdjusting] = useState(false);
+  const [draftPos, setDraftPos] = useState<{ x: number; y: number }>({ x: 50, y: 50 });
+  const [savingPos, setSavingPos] = useState(false);
+  const dragRef = useRef<{ startX: number; startY: number; x: number; y: number; w: number; h: number } | null>(null);
+
+  function parsePos(p: string): { x: number; y: number } {
+    const [x, y] = p.split(' ').map(v => parseFloat(v));
+    return { x: Number.isFinite(x) ? x : 50, y: Number.isFinite(y) ? y : 50 };
+  }
+  function startAdjust() { setCoverError(null); setDraftPos(parsePos(coverPos)); setAdjusting(true); }
+  function onCoverPointerDown(e: React.PointerEvent<HTMLDivElement>) {
+    if (!adjusting) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    dragRef.current = { startX: e.clientX, startY: e.clientY, x: draftPos.x, y: draftPos.y, w: r.width, h: r.height };
+  }
+  function onCoverPointerMove(e: React.PointerEvent<HTMLDivElement>) {
+    const d = dragRef.current;
+    if (!adjusting || !d) return;
+    // Arrastar para baixo mostra a parte de cima da foto (a posição diminui), como num editor de capa
+    const clamp = (v: number) => Math.round(Math.min(100, Math.max(0, v)));
+    setDraftPos({ x: clamp(d.x - ((e.clientX - d.startX) / d.w) * 100), y: clamp(d.y - ((e.clientY - d.startY) / d.h) * 100) });
+  }
+  function onCoverPointerUp() { dragRef.current = null; }
+  async function saveCoverPos() {
+    const value = `${draftPos.x}% ${draftPos.y}%`;
+    setSavingPos(true);
+    const { error } = await createClient().from('equinos').update({ cover_position: value }).eq('id', equine.id);
+    setSavingPos(false);
+    if (error) {
+      setCoverError(/cover_position/.test(error.message) ? 'Ajuste da capa indisponível: falta rodar supabase/cover_position.sql.' : 'Falha ao salvar o enquadramento.');
+      return;
+    }
+    setCoverPos(value);
+    setAdjusting(false);
+  }
 
   useEffect(() => {
     if (equine.coverPhotoUrl) resolveDocUrl(equine.coverPhotoUrl).then(setCoverUrl);
@@ -544,6 +584,9 @@ export const EquineProfile = ({ equine, alerts = [] }: { equine: EquineProfileDa
 
     const { error: dbErr } = await supabase.from('equinos').update({ cover_photo_url: path }).eq('id', equine.id);
     if (dbErr) { setCoverError('Falha ao salvar a capa. Tente novamente.'); setCoverUploading(false); return; }
+    // Foto nova começa centralizada (se a coluna ainda não existir, só não grava)
+    await supabase.from('equinos').update({ cover_position: null }).eq('id', equine.id);
+    setCoverPos('50% 50%');
 
     const signedUrl = await resolveDocUrl(path);
     setCoverUrl(signedUrl);
@@ -603,20 +646,62 @@ export const EquineProfile = ({ equine, alerts = [] }: { equine: EquineProfileDa
 
       {/* Hero Card */}
       <div style={{ borderRadius: '1.25rem', border: `1px solid ${C.border}`, overflow: 'hidden', background: C.card }}>
-        <div style={{
-          height: '11rem', position: 'relative',
-          background: coverUrl
-            ? `linear-gradient(180deg, hsl(0 0% 0% / 0.15) 0%, hsl(0 0% 0% / 0.45) 100%), url(${coverUrl}) center / cover no-repeat`
-            : 'linear-gradient(135deg, hsl(168 83% 14%) 0%, hsl(220 60% 22%) 50%, hsl(250 55% 28%) 100%)',
-        }}>
+        <div
+          onPointerDown={onCoverPointerDown}
+          onPointerMove={onCoverPointerMove}
+          onPointerUp={onCoverPointerUp}
+          onPointerCancel={onCoverPointerUp}
+          style={{
+            height: '11rem', position: 'relative',
+            touchAction: adjusting ? 'none' : undefined,
+            cursor: adjusting ? (dragRef.current ? 'grabbing' : 'grab') : undefined,
+            ...(coverUrl
+              ? {
+                  backgroundImage: adjusting
+                    ? `url(${coverUrl})`
+                    : `linear-gradient(180deg, hsl(0 0% 0% / 0.15) 0%, hsl(0 0% 0% / 0.45) 100%), url(${coverUrl})`,
+                  backgroundSize: 'cover',
+                  backgroundRepeat: 'no-repeat',
+                  backgroundPosition: adjusting ? `${draftPos.x}% ${draftPos.y}%` : coverPos,
+                }
+              : { background: 'linear-gradient(135deg, hsl(168 83% 14%) 0%, hsl(220 60% 22%) 50%, hsl(250 55% 28%) 100%)' }),
+          }}>
           {!coverUrl && (
             <>
               <div style={{ position: 'absolute', inset: 0, backgroundImage: 'radial-gradient(ellipse at 15% 60%, hsl(168 83% 35% / 0.35) 0%, transparent 55%), radial-gradient(ellipse at 85% 20%, hsl(220 70% 50% / 0.2) 0%, transparent 50%)' }} />
               <div style={{ position: 'absolute', inset: 0, opacity: 0.07, backgroundImage: 'linear-gradient(hsl(0 0% 100%) 1px, transparent 1px), linear-gradient(90deg, hsl(0 0% 100%) 1px, transparent 1px)', backgroundSize: '32px 32px' }} />
             </>
           )}
+          {coverUrl && adjusting && (
+            <>
+              <span style={{ position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%, -50%)', padding: '6px 12px', borderRadius: '0.625rem', background: 'hsl(0 0% 0% / 0.55)', color: '#fff', fontSize: 12, fontWeight: 600, pointerEvents: 'none', whiteSpace: 'nowrap' }}>
+                Arraste a foto para enquadrar
+              </span>
+              <div style={{ position: 'absolute', top: 12, right: 12, display: 'flex', gap: 6 }} onPointerDown={e => e.stopPropagation()}>
+                <button type="button" onClick={() => setAdjusting(false)} disabled={savingPos}
+                  style={{ padding: '6px 12px', borderRadius: '0.625rem', background: 'hsl(0 0% 0% / 0.5)', color: '#fff', fontSize: 12, fontWeight: 600, border: 'none', cursor: 'pointer', backdropFilter: 'blur(4px)' }}>
+                  Cancelar
+                </button>
+                <button type="button" onClick={saveCoverPos} disabled={savingPos}
+                  style={{ padding: '6px 12px', borderRadius: '0.625rem', background: C.green, color: '#fff', fontSize: 12, fontWeight: 700, border: 'none', cursor: savingPos ? 'not-allowed' : 'pointer' }}>
+                  {savingPos ? 'Salvando…' : 'Salvar enquadramento'}
+                </button>
+              </div>
+            </>
+          )}
+          {!adjusting && <div style={{ position: 'absolute', top: 12, right: 12, display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+          {coverUrl && (
+            <button type="button" onClick={startAdjust} style={{
+              display: 'inline-flex', alignItems: 'center', gap: 6,
+              padding: '6px 12px', borderRadius: '0.625rem', background: 'hsl(0 0% 0% / 0.5)', color: '#fff',
+              fontSize: 12, fontWeight: 600, cursor: 'pointer', border: 'none', backdropFilter: 'blur(4px)',
+            }}>
+              <Svg d='<path d="M5 9l-3 3 3 3"/><path d="M9 5l3-3 3 3"/><path d="M15 19l-3 3-3-3"/><path d="M19 9l3 3-3 3"/><path d="M2 12h20"/><path d="M12 2v20"/>' size={13} />
+              Ajustar capa
+            </button>
+          )}
           <label style={{
-            position: 'absolute', top: 12, right: 12, display: 'inline-flex', alignItems: 'center', gap: 6,
+            display: 'inline-flex', alignItems: 'center', gap: 6,
             padding: '6px 12px', borderRadius: '0.625rem', background: 'hsl(0 0% 0% / 0.5)', color: '#fff',
             fontSize: 12, fontWeight: 600, cursor: coverUploading ? 'not-allowed' : 'pointer', backdropFilter: 'blur(4px)',
           }}>
@@ -630,6 +715,7 @@ export const EquineProfile = ({ equine, alerts = [] }: { equine: EquineProfileDa
               onChange={e => { const f = e.target.files?.[0]; if (f) handleCoverSelect(f); e.target.value = ''; }}
             />
           </label>
+          </div>}
           {coverError && (
             <span style={{ position: 'absolute', top: 50, right: 12, fontSize: 11, fontWeight: 600, color: '#fff', background: C.red, padding: '4px 10px', borderRadius: '0.5rem', maxWidth: 220, textAlign: 'right' }}>
               {coverError}

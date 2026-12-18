@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { computeEquineHealth, type EquineAlertLike } from './alertStatus';
+import { computeEquineHealth, computePlantelHealth, type EquineAlertLike } from './alertStatus';
 
 // Mesma construção de data local usada em calculateAlertStatus/addMonths —
 // evita deslocamento de fuso horário ao comparar com "hoje".
@@ -81,5 +81,35 @@ describe('computeEquineHealth', () => {
     ]);
     expect(result.status).toBe('critical');
     expect(result.alertsCount).toBe(2);
+  });
+});
+
+describe('computePlantelHealth (regra do plantel, 17/12/2026)', () => {
+  it('tudo preenchido e com folga é saúde em dia', () => {
+    const r = computePlantelHealth([
+      alert({ due_date: daysFromNow(40) }),
+      alert({ template: { periodicity_months: null }, resolved_at: new Date().toISOString() }),
+      alert({ status_override: 'NAO_POSSUI' }),
+    ]);
+    expect(r).toEqual({ status: 'healthy', attentionCount: 0, pendingCount: 0 });
+  });
+
+  it('item vencendo em até 15 dias é atenção', () => {
+    expect(computePlantelHealth([alert({ due_date: daysFromNow(15) })]).status).toBe('attention');
+    expect(computePlantelHealth([alert({ due_date: daysFromNow(16) })]).status).toBe('healthy');
+  });
+
+  it('item vencido também é atenção', () => {
+    expect(computePlantelHealth([alert({ due_date: daysFromNow(-3) })]).status).toBe('attention');
+  });
+
+  it('item sem data ou documento não confirmado é pendente', () => {
+    expect(computePlantelHealth([alert({ due_date: null })]).status).toBe('pending');
+    expect(computePlantelHealth([alert({ template: { periodicity_months: null } })]).status).toBe('pending');
+  });
+
+  it('atenção tem prioridade sobre pendente', () => {
+    const r = computePlantelHealth([alert({ due_date: null }), alert({ due_date: daysFromNow(5) })]);
+    expect(r).toEqual({ status: 'attention', attentionCount: 1, pendingCount: 1 });
   });
 });
