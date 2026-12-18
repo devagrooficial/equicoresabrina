@@ -3,6 +3,7 @@
 export const prerender = false;
 import DocLayout from '../../../layouts/DocLayout.astro';
 import LaudoDoc from '../../../components/docs/LaudoDoc.astro';
+import SignedDocsList from '../../../components/docs/SignedDocsList.astro';
 import { createServerSupabaseClient, isValidUUID } from '../../../lib/supabase';
 import { loadExam, loadFichaTecnica } from '../../../lib/fichaTecnica';
 
@@ -16,5 +17,6 @@ if (!exam || !ficha) return Astro.redirect('/dashboard/documentos');
 
 <DocLayout title={`Laudo ${exam.number} — ${ficha.equine.name} — EquiCore`} backHref={`/dashboard/documentos/${exam.equine_id}`} backLabel={ficha.equine.name}>
   <a slot="actions" class="doc-btn" href={`/dashboard/documentos/${exam.equine_id}/ficha`}>Ficha técnica</a>
+  <SignedDocsList slot="before" supabase={supabase} examId={exam.id} variant="doc" />
   <LaudoDoc ficha={ficha} exam={exam} />
 </DocLayout>

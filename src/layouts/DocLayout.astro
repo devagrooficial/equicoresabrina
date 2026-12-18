@@ -36,6 +36,7 @@ const { title, backHref, backLabel } = Astro.props;
       </div>
     </nav>
     <p class="doc-hint no-print">Para baixar, escolha <strong>Salvar como PDF</strong> na janela de impressão.</p>
+    <slot name="before" />
     <main class="doc-sheet">
       <slot />
     </main>

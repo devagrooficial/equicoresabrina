@@ -1,0 +1,57 @@
+---
+// Lista de laudos assinados que o veterinário compartilhou (visão do dono).
+// Lê com a sessão do dono (RLS: só os compartilhados); sem a tabela (SQL não
+// rodado) a lista simplesmente não aparece.
+interface Props {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  supabase: any;
+  equineId?: string;
+  examId?: string;
+  variant?: 'card' | 'doc';
+}
+const { supabase, equineId, examId, variant = 'card' } = Astro.props;
+let q = supabase.from('vet_equine_documents')
+  .select('id, file_name, shared_at, exam_id, exam:vet_equine_exams(number, exam_type)')
+  .eq('shared_with_owner', true).order('shared_at', { ascending: false });
+q = examId ? q.eq('exam_id', examId) : q.eq('equine_id', equineId);
+const { data } = await q;
+const docs = (data ?? []) as { id: string; file_name: string | null; shared_at: string | null; exam: { number: string } | null }[];
+const fmt = (iso: string | null) => iso ? new Date(iso).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : '';
+const GREEN = 'hsl(168 83% 29%)';
+---
+
+{docs.length > 0 && (variant === 'doc' ? (
+  <section class="no-print" style="max-width: 210mm; margin: 0 auto 16px; background: #fff; border: 1px solid #cfe3dd; border-radius: 14px; padding: 14px 18px;">
+    <p style="margin: 0 0 6px; font-size: 11px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: #138471;">Laudo assinado pelo veterinário</p>
+    {docs.map(d => (
+      <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 0;">
+        <span style="flex: 1; min-width: 180px; font-size: 13px; color: #5f6b67;"><strong style="color: #17201d;">{d.file_name || 'Laudo assinado'}</strong> · compartilhado em {fmt(d.shared_at)}</span>
+        <a class="doc-btn" href={`/api/documentos/arquivo?id=${d.id}`} target="_blank" rel="noopener">Abrir</a>
+        <a class="doc-btn doc-btn-primary" href={`/api/documentos/arquivo?id=${d.id}&baixar=1`}>Baixar</a>
+      </div>
+    ))}
+  </section>
+) : (
+  <section class="rounded-2xl border bg-card overflow-hidden" aria-labelledby="assinados">
+    <div class="px-5 md:px-6 pt-5 pb-3 flex items-baseline justify-between gap-3">
+      <h2 id="assinados" class="text-base font-bold tracking-tight text-foreground">Laudos assinados pelo veterinário</h2>
+      <span class="text-xs text-muted-foreground">{docs.length} {docs.length === 1 ? 'documento' : 'documentos'}</span>
+    </div>
+    <ul class="list-none m-0 p-0">
+      {docs.map(d => (
+        <li class="flex items-center gap-3 px-5 md:px-6 py-3 border-t">
+          <div class="flex-1 min-w-0">
+            <p class="text-sm font-semibold text-foreground truncate">{d.file_name || 'Laudo assinado'}</p>
+            <p class="text-xs text-muted-foreground truncate">{d.exam?.number ? `Exame nº ${d.exam.number} · ` : ''}compartilhado em {fmt(d.shared_at)}</p>
+          </div>
+          <a href={`/api/documentos/arquivo?id=${d.id}`} target="_blank" rel="noopener"
+             class="text-xs font-semibold px-3 py-1.5 rounded-lg flex-shrink-0 no-underline"
+             style={`background: hsl(168 83% 29% / 0.08); color: ${GREEN};`}>Abrir</a>
+          <a href={`/api/documentos/arquivo?id=${d.id}&baixar=1`}
+             class="text-xs font-semibold px-3 py-1.5 rounded-lg flex-shrink-0 no-underline text-white"
+             style={`background: ${GREEN};`}>Baixar</a>
+        </li>
+      ))}
+    </ul>
+  </section>
+))}

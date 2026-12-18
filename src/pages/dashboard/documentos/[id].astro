@@ -16,6 +16,7 @@ import {
 } from '../../../lib/examStatus';
 import { loadEquineLinks } from '../../../lib/vetLinks';
 import VetLinksSection from '../../../components/dashboard/VetLinksSection.astro';
+import SignedDocsList from '../../../components/docs/SignedDocsList.astro';
 
 const { id } = Astro.params;
 if (!id || !isValidUUID(id)) return Astro.redirect('/dashboard/documentos');
@@ -299,6 +300,9 @@ const GREEN = 'hsl(168 83% 29%)';
         )}
       </div>
     </section>
+
+    {/* ── Laudos assinados (compartilhados pelo veterinário) ── */}
+    <SignedDocsList supabase={supabase} equineId={equine.id} />
 
     {/* ── Histórico de exames ── */}
     <section class="rounded-2xl border bg-card overflow-hidden" aria-labelledby="exames">

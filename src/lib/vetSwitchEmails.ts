@@ -74,6 +74,8 @@ function markedList(items: { mark: string; tone: Tone | 'muted'; html: string }[
 function layout(o: {
   tone: Tone; icon: string; preheader: string; badge: string; title: string; subtitle: string;
   body: string; cta: { label: string; href: string }; footnote: string;
+  /** Por que a pessoa recebeu o aviso (rodapé). */
+  reason?: string;
 }): string {
   const { fg, bg } = toneColors(o.tone);
   // Espaçadores invisíveis: impedem o cliente de completar a prévia com o corpo do e-mail.
@@ -108,7 +110,7 @@ function layout(o: {
     </td></tr>
     <tr><td style="padding:22px 36px;background:${C.panel};border-top:1px solid ${C.line};${FONT}">
       <p style="margin:0 0 4px;font-size:13px;font-weight:700;color:${C.ink};">EquiCore</p>
-      <p style="margin:0;font-size:12px;line-height:1.6;color:${C.muted};">Gestão sanitária de equinos para proprietários e veterinários.<br>Você recebeu este aviso porque tem uma conta de veterinário no EquiCore.<br><a href="${APP_URL}" style="color:${C.green};text-decoration:none;font-weight:600;">www.equicore.com.br</a></p>
+      <p style="margin:0;font-size:12px;line-height:1.6;color:${C.muted};">Gestão sanitária de equinos para proprietários e veterinários.<br>${o.reason ?? 'Você recebeu este aviso porque tem uma conta de veterinário no EquiCore.'}<br><a href="${APP_URL}" style="color:${C.green};text-decoration:none;font-weight:600;">www.equicore.com.br</a></p>
     </td></tr>
   </table>
 </td></tr></table>
@@ -226,6 +228,41 @@ export function vetAssignedEmail(d: { vetName: string | null; ownerName: string 
       `Proprietário: ${owner}${email ? `\nContato: ${email}` : ''}${names.length ? `\n${horsesLabel}: ${horsesText}` : ''}`,
       'Próximos passos:\n1. Abra seus vínculos no EquiCore.\n2. Fale com o proprietário para combinar a primeira visita.\n3. Registre os atendimentos no EquiCore.',
       `Abrir no EquiCore: ${APP_URL}/vet/vinculos`,
+    ].join('\n\n'),
+  };
+}
+
+/** Para o dono: o veterinário compartilhou um laudo assinado (17/12/2026). */
+export function documentSharedEmail(d: {
+  ownerName: string | null; vetName: string | null; horseName: string; examLabel: string; examNumber: string;
+  equineId: string; when?: Date;
+}): Content {
+  const owner = clean(d.ownerName, 'proprietário(a)');
+  const vet = clean(d.vetName, 'Seu veterinário');
+  const horse = clean(d.horseName, 'seu animal');
+  const exam = clean(`${d.examLabel} nº ${d.examNumber}`, 'exame');
+  const date = formatDate(d.when ?? new Date());
+  const link = `${APP_URL}/dashboard/documentos/${encodeURIComponent(d.equineId)}`;
+  const v = escapeHtml(vet), h = escapeHtml(horse), e = escapeHtml(exam);
+  return {
+    subject: `Novo laudo assinado de ${horse} no EquiCore`,
+    html: layout({
+      tone: 'success',
+      icon: '&#10003;',
+      preheader: `${v} compartilhou o laudo assinado de ${h} (${e}).`,
+      badge: 'Novo documento',
+      title: `Laudo assinado de ${h}`,
+      subtitle: `${v} compartilhou com você em ${date}.`,
+      body: p(`Olá, <strong>${escapeHtml(owner)}</strong>.`)
+        + p(`<strong>${v}</strong> assinou e compartilhou o laudo do exame <strong>${e}</strong> de <strong>${h}</strong>. Ele já está disponível na página do animal, em Documentos.`),
+      cta: { label: 'Ver o laudo', href: link },
+      footnote: 'O documento fica guardado no EquiCore. Você pode abrir e baixar quando precisar.',
+      reason: 'Você recebeu este aviso porque um veterinário compartilhou um documento do seu animal no EquiCore.',
+    }),
+    text: [
+      `Olá, ${owner}.`,
+      `${vet} assinou e compartilhou o laudo do exame ${exam} de ${horse} em ${date}.`,
+      `Ver o laudo: ${link}`,
     ].join('\n\n'),
   };
 }
